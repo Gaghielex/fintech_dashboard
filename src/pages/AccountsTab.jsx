@@ -310,7 +310,7 @@ function AccountSection({
       >
         <div className="flex min-w-0 items-center gap-2">
           {flagUrl && (
-            <div className="h-5 w-5 shrink-0 overflow-hidden rounded-full">
+            <div className={`h-5 w-5 shrink-0 overflow-hidden rounded-full ${isRetirement ? 'bg-white' : ''}`}>
               <img
                 src={flagUrl}
                 alt=""
@@ -456,9 +456,6 @@ export function AccountsTab({
   // Gabriel/Ana filters include joint to match home screen ownership totals
   const filteredAccounts = useMemo(() => {
     let result = accounts
-    if (accountsEntry.retirementOnly) {
-      result = result.filter((a) => norm(a.type) === 'super')
-    }
     if (activeFilter === 'gabriel') {
       result = result.filter(
         (a) => norm(a.owner) === 'gabriel' || norm(a.owner) === 'joint',
@@ -471,7 +468,7 @@ export function AccountsTab({
       result = result.filter((a) => norm(a.owner) === 'joint')
     }
     return result
-  }, [accounts, activeFilter, accountsEntry.retirementOnly])
+  }, [accounts, activeFilter])
 
   // Search filter applied on top of owner filter
   const searchedAccounts = useMemo(() => {
@@ -522,7 +519,7 @@ export function AccountsTab({
           key: 'retirement',
           title: 'Retirement',
           subtitle: 'Superannuation',
-          flagUrl: superAccs.find((a) => a.icon_url)?.icon_url ?? null,
+          flagUrl: `${import.meta.env.BASE_URL}retirement-couple.png`,
           totalAud: sumToAud(superAccs, rates),
           nativeTotal: null,
           nativeCcy: 'AUD',
@@ -645,43 +642,41 @@ export function AccountsTab({
         </div>
       )}
 
-      {!accountsEntry.retirementOnly && (
-        <div className="flex flex-wrap gap-2 pb-0.5">
-          {FILTER_OPTIONS.map((opt) => {
-            const isActive = activeFilter === opt.id
-            const hasSingleAvatar = isActive && (opt.id === 'gabriel' || opt.id === 'ana')
-            const hasJointAvatar = isActive && opt.id === 'joint'
-            const avatarSrc = opt.id === 'gabriel' ? AVATAR_G_URL : opt.id === 'ana' ? AVATAR_A_URL : null
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setActiveFilter(opt.id)}
-                className={`font-dm-sans shrink-0 rounded-full text-sm font-medium transition-colors ${
-                  hasSingleAvatar ? 'flex items-center gap-1.5 py-1 pl-1 pr-3.5'
-                  : hasJointAvatar ? 'flex items-center gap-1.5 py-1 pl-1 pr-3.5'
-                  : 'px-4 py-1.5'
-                } ${
-                  isActive
-                    ? 'bg-primary text-canvas'
-                    : 'border border-border bg-surface text-ink-muted hover:bg-surface-1'
-                }`}
-              >
-                {hasSingleAvatar && (
-                  <img src={avatarSrc} alt="" className="h-6 w-6 rounded-full object-cover border border-white/20" />
-                )}
-                {hasJointAvatar && (
-                  <div className="relative h-6 w-8 shrink-0">
-                    <img src={AVATAR_G_URL} alt="" className="absolute left-0 h-6 w-6 rounded-full object-cover border border-white/20" />
-                    <img src={AVATAR_A_URL} alt="" className="absolute right-0 h-6 w-6 rounded-full object-cover border border-white/20" />
-                  </div>
-                )}
-                {opt.label}
-              </button>
-            )
-          })}
-        </div>
-      )}
+      <div className="flex flex-wrap gap-2 pb-0.5">
+        {FILTER_OPTIONS.map((opt) => {
+          const isActive = activeFilter === opt.id
+          const hasSingleAvatar = isActive && (opt.id === 'gabriel' || opt.id === 'ana')
+          const hasJointAvatar = isActive && opt.id === 'joint'
+          const avatarSrc = opt.id === 'gabriel' ? AVATAR_G_URL : opt.id === 'ana' ? AVATAR_A_URL : null
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setActiveFilter(opt.id)}
+              className={`font-dm-sans shrink-0 rounded-full text-sm font-medium transition-colors ${
+                hasSingleAvatar ? 'flex items-center gap-1.5 py-1 pl-1 pr-3.5'
+                : hasJointAvatar ? 'flex items-center gap-1.5 py-1 pl-1 pr-3.5'
+                : 'px-4 py-1.5'
+              } ${
+                isActive
+                  ? 'bg-primary text-canvas'
+                  : 'border border-border bg-surface text-ink-muted hover:bg-surface-1'
+              }`}
+            >
+              {hasSingleAvatar && (
+                <img src={avatarSrc} alt="" className="h-6 w-6 rounded-full object-cover border border-white/20" />
+              )}
+              {hasJointAvatar && (
+                <div className="relative h-6 w-8 shrink-0">
+                  <img src={AVATAR_G_URL} alt="" className="absolute left-0 h-6 w-6 rounded-full object-cover border border-white/20" />
+                  <img src={AVATAR_A_URL} alt="" className="absolute right-0 h-6 w-6 rounded-full object-cover border border-white/20" />
+                </div>
+              )}
+              {opt.label}
+            </button>
+          )
+        })}
+      </div>
 
       {/* Search input */}
       <div className="relative">
