@@ -38,6 +38,20 @@ function IconCycle() {
 
 import { FlagBadge } from './HouseholdVisuals.jsx'
 
+const RETIREMENT_ICON_URL = `${import.meta.env.BASE_URL}retirement-couple.png`
+
+function RetirementBadge() {
+  return (
+    <span
+      className="flex h-6 w-6 shrink-0 overflow-hidden rounded-full border border-accent-gold/40 bg-white"
+      role="img"
+      aria-label="Retirement"
+    >
+      <img src={RETIREMENT_ICON_URL} alt="" className="h-full w-full object-cover" />
+    </span>
+  )
+}
+
 /**
  * @param {{
  *   flag: string,
@@ -107,7 +121,7 @@ export function GeographyTile({
       {/* Header row — flag + title + chevron */}
       <div>
         <div className="flex items-center gap-2">
-          <FlagBadge flag={flag} label={title} />
+          {isRetirement ? <RetirementBadge /> : <FlagBadge flag={flag} label={title} />}
           <p className="font-syne text-sm font-bold leading-tight text-ink flex-1 min-w-0">
             {title}
           </p>
