@@ -15,11 +15,20 @@ export function isWriteConfigured() {
   return Boolean(import.meta.env.VITE_WRITE_URL && import.meta.env.VITE_WRITE_SECRET)
 }
 
-function getActor() {
+export function getActor() {
   try {
     return localStorage.getItem(ACTOR_STORAGE_KEY) || ''
   } catch {
     return ''
+  }
+}
+
+/** @param {'gabriel' | 'ana'} actor */
+export function setActor(actor) {
+  try {
+    localStorage.setItem(ACTOR_STORAGE_KEY, actor)
+  } catch {
+    /* private mode / blocked storage */
   }
 }
 

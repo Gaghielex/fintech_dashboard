@@ -49,6 +49,7 @@
  * @property {string | null} due_date
  * @property {string | null} start_date
  * @property {GoalAccent | string} accent
+ * @property {string | null} category one of the goal categories, or null
  * @property {string | null} notes
  * @property {string | null} icon_url
  */

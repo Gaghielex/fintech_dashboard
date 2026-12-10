@@ -1,5 +1,8 @@
 import { useState, useMemo } from 'react'
 import { getAccountsSheetEditUrl } from '../../utils/goalsSheetUrl.js'
+import { useGuidedUpdate } from '../../context/guidedUpdateContext.js'
+import { UpdateBalancesCard } from '../guided/UpdateBalancesCard.jsx'
+import { useUpdateCard } from '../guided/useUpdateCard.js'
 
 const DISMISSED_KEY = 'update_reminder_dismissed_at'
 const REMINDER_INTERVAL_MS = 14 * 24 * 60 * 60 * 1000
@@ -14,12 +17,15 @@ function SpreadsheetIcon() {
 
 /**
  * @param {{
+ *   accounts: import('../../types/sheetTypes.js').AccountRow[],
  *   globalLastUpdated: string | null,
  *   spreadsheetId: string | undefined,
  *   sheetGids: Record<string, number> | undefined,
  * }} props
  */
-export function UpdateReminderBanner({ globalLastUpdated, spreadsheetId, sheetGids }) {
+export function UpdateReminderBanner({ accounts, globalLastUpdated, spreadsheetId, sheetGids }) {
+  const card = useUpdateCard(accounts)
+  const { canGuidedUpdate } = useGuidedUpdate()
   const [dismissed, setDismissed] = useState(() => {
     const ts = localStorage.getItem(DISMISSED_KEY)
     if (!ts) return false
@@ -30,6 +36,8 @@ export function UpdateReminderBanner({ globalLastUpdated, spreadsheetId, sheetGi
     if (!globalLastUpdated) return null
     return Math.floor((Date.now() - new Date(globalLastUpdated).getTime()) / 86400000)
   }, [globalLastUpdated])
+
+  if (canGuidedUpdate) return <UpdateBalancesCard state={card} />
 
   if (daysOld === null || daysOld < 14 || dismissed) return null
 

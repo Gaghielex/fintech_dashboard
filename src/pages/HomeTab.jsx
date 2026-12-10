@@ -8,6 +8,7 @@ import { GeographySection } from '../components/home/GeographySection.jsx'
 import { UpdateReminderBanner } from '../components/home/UpdateReminderBanner.jsx'
 import { OwnershipSection } from '../components/home/OwnershipSection.jsx'
 import { FreshnessBar } from '../components/home/FreshnessBar.jsx'
+import { useGuidedUpdate } from '../context/guidedUpdateContext.js'
 import { AddToHomeScreenBanner } from '../components/home/AddToHomeScreenBanner.jsx'
 
 const fadeUp = {
@@ -47,6 +48,10 @@ export function HomeTab({
   spreadsheetId,
   sheetGids,
 }) {
+  // The update card already shows days since update, so the freshness footer is only the fallback
+  // for when in-app saving isn't set up.
+  const { canGuidedUpdate } = useGuidedUpdate()
+
   const metrics = useMemo(
     () => computeHomeMetrics(accounts, settings, latestRates),
     [accounts, settings, latestRates],
@@ -78,6 +83,7 @@ export function HomeTab({
       <HomeHeroGlassLayer>
         <motion.div custom={0} variants={fadeUp} initial="hidden" animate="visible">
           <UpdateReminderBanner
+            accounts={accounts}
             globalLastUpdated={metrics.globalLastUpdated}
             spreadsheetId={spreadsheetId}
             sheetGids={sheetGids}
@@ -150,10 +156,12 @@ export function HomeTab({
 
           <AddToHomeScreenBanner />
 
-          <FreshnessBar
-            globalLastUpdated={metrics.globalLastUpdated}
-            staleThresholdDays={metrics.staleThresholdDays}
-          />
+          {canGuidedUpdate ? null : (
+            <FreshnessBar
+              globalLastUpdated={metrics.globalLastUpdated}
+              staleThresholdDays={metrics.staleThresholdDays}
+            />
+          )}
         </motion.div>
       </HomeHeroGlassLayer>
     </motion.div>

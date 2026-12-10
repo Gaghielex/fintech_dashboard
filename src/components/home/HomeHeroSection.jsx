@@ -1,5 +1,12 @@
-import { useMemo, useState, lazy, Suspense } from 'react'
-import { motion } from 'framer-motion'
+import { useEffect, useMemo, useState, lazy, Suspense } from 'react'
+import { RollingNumber } from '../motion/RollingNumber.jsx'
+import { SPRING } from '../../utils/motion.js'
+import { motion, useAnimationControls, useReducedMotion } from 'framer-motion'
+import {
+  celebrationMatches,
+  clearSnapshotCelebration,
+  readSnapshotCelebration,
+} from '../../utils/snapshotCelebration.js'
 
 const NetWorthChart = lazy(() =>
   import('./NetWorthChart.jsx').then(m => ({ default: m.NetWorthChart }))
@@ -7,6 +14,9 @@ const NetWorthChart = lazy(() =>
 import { formatMoney } from '../../utils/formatCurrency.js'
 import { filterByDateRange } from '../../utils/filterByDateRange.js'
 import { useCountUp } from '../../hooks/useCountUp.js'
+import { useWrite } from '../../context/useWrite.js'
+import { getSnapshotOptions } from '../../utils/snapshotOptions.js'
+import { SnapshotDialog } from './SnapshotDialog.jsx'
 
 const HERO_AMOUNT = 'clamp(2rem, 8vw, 3rem)'
 const HERO_AUD = 'clamp(0.8rem, 2.5vw, 1rem)'
@@ -81,6 +91,10 @@ export function HomeHeroSection({
 }) {
   const [flipped, setFlipped] = useState(false)
   const [timeRange, setTimeRange] = useState('all')
+  const [snapshotOpen, setSnapshotOpen] = useState(false)
+  const { configured: canWrite } = useWrite()
+  const snapshotOptions = useMemo(() => getSnapshotOptions(netWorthSnapshots), [netWorthSnapshots])
+  const snapshotTotals = { total_aud: netWorthAud, liquid_aud: liquidAud, deposits_aud: depositsAud }
   const displayNetWorth = useCountUp(netWorthAud, ratesReady)
   const maskStyle = numbersVisible ? REVEAL_STYLE : BLUR_STYLE
 
@@ -95,8 +109,32 @@ export function HomeHeroSection({
     const sinceLabel = prev.date
       ? new Date(prev.date).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })
       : null
-    return { diff, pct, sinceLabel, positive: diff >= 0 }
+    return { diff, pct, sinceLabel, positive: diff >= 0, latestTotal: latest.total_aud }
   }, [netWorthSnapshots])
+
+  // After a snapshot is saved and the numbers are unblurred, a net worth that went up gets a glow.
+  const chipControls = useAnimationControls()
+  const reduceMotion = useReducedMotion()
+  useEffect(() => {
+    if (!delta) return
+    const pending = readSnapshotCelebration()
+    if (!pending || !celebrationMatches(pending, delta.latestTotal)) return
+    if (!delta.positive || reduceMotion) {
+      clearSnapshotCelebration()
+      return
+    }
+    if (!numbersVisible) return // wait for the reveal
+    clearSnapshotCelebration()
+    chipControls.start({
+      scale: [1, 1.14, 1],
+      boxShadow: [
+        '0 0 0 0 rgba(0, 200, 150, 0)',
+        '0 0 26px 8px rgba(0, 200, 150, 0.6)',
+        '0 0 0 0 rgba(0, 200, 150, 0)',
+      ],
+      transition: { duration: 1.3, ease: 'easeInOut', times: [0, 0.35, 1] },
+    })
+  }, [delta, numbersVisible, reduceMotion, chipControls])
 
   const TIME_RANGES = [
     { key: 'all', label: 'All', days: null },
@@ -164,22 +202,56 @@ export function HomeHeroSection({
               </p>
             </div>
 
-            {ratesReady && delta ? (
-              <div className="mt-3 flex justify-center">
-                <button
+            {ratesReady && (delta || canWrite) ? (
+              <div className="mt-3 flex flex-col items-center justify-center gap-2 sm:flex-row sm:flex-wrap">
+                {delta ? (
+                <motion.button
                   type="button"
+                  animate={chipControls}
                   onClick={hasChart ? () => setFlipped(true) : undefined}
                   className={`font-dm-sans inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-opacity ${
                     delta.positive ? 'bg-primary/15 text-primary' : 'bg-negative/15 text-negative'
                   } ${hasChart ? 'cursor-pointer hover:opacity-80' : 'cursor-default'}`}
                   style={maskStyle}
                 >
-                  <span>{delta.positive ? '▲' : '▼'}</span>
-                  <span>{delta.positive ? '+' : ''}{formatMoney(delta.diff, 'AUD', { maxFractionDigits: 0 })}</span>
+                  <motion.span
+                    aria-hidden
+                    initial={false}
+                    animate={{ rotate: delta.positive ? 0 : 180 }}
+                    transition={SPRING.snappy}
+                    className="inline-block"
+                  >
+                    ▲
+                  </motion.span>
+                  <span>
+                    <RollingNumber
+                      value={delta.diff}
+                      format={(v) => `${v >= 0 ? '+' : ''}${formatMoney(v, 'AUD', { maxFractionDigits: 0 })}`}
+                    />
+                  </span>
                   {delta.pct != null && (
-                    <span className="opacity-75">({delta.positive ? '+' : ''}{delta.pct.toFixed(1)}%)</span>
+                    <span className="opacity-75">
+                      <RollingNumber
+                        value={delta.pct}
+                        format={(v) => `(${v >= 0 ? '+' : ''}${v.toFixed(1)}%)`}
+                      />
+                    </span>
                   )}
-                </button>
+                </motion.button>
+                ) : null}
+                {canWrite ? (
+                  <button
+                    type="button"
+                    onClick={() => setSnapshotOpen(true)}
+                    className="font-dm-sans inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-surface-1/60 px-3 py-1 text-xs font-medium text-ink-muted transition hover:text-ink"
+                  >
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                      <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z" />
+                      <circle cx="12" cy="13" r="3" />
+                    </svg>
+                    Save snapshot
+                  </button>
+                ) : null}
               </div>
             ) : null}
 
@@ -247,6 +319,13 @@ export function HomeHeroSection({
           </div>
         )}
       </motion.div>
+
+      <SnapshotDialog
+        open={snapshotOpen}
+        onClose={() => setSnapshotOpen(false)}
+        totals={snapshotTotals}
+        options={snapshotOptions}
+      />
     </section>
   )
 }

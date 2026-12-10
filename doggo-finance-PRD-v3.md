@@ -45,6 +45,7 @@ A script bound to the spreadsheet, deployed as a web app, executing as the sheet
 | `updateBalance` | Set balance and `last_updated` for one account | QW-01 |
 | `updateBalances` | Batch version for guided update mode | ME-04 |
 | `appendSnapshot` | Add a Snapshots row | QW-02 |
+| `updateSnapshot` | Overwrite the most recent Snapshots row (date kept) with new totals. The script picks the row, only within 7 days of its date | QW-02 |
 | `archiveAccount` / `archiveGoal` | Set `archived = TRUE` | QW-03 |
 | `createAccount` / `createGoal` | Append a row with a generated `id` | ME-01, ME-02 |
 | `updateAccount` / `updateGoal` | Edit fields on an existing row | ME-03 |
@@ -194,8 +195,13 @@ A single client module for all write calls.
 **What:** A "Save snapshot" action that sends the current `total_aud`, `liquid_aud` and `deposits_aud` (as calculated by the app with live FX) and appends a Snapshots row with today's date. Replaces the manual entry step.
 
 **Behaviour:**
-- If a row for today already exists, ask whether to replace it instead of appending.
 - Confirmation shows the three values before saving.
+- **New snapshot (today):** appends a row dated today.
+- **Update latest snapshot:** overwrites the most recent snapshot's three totals with the current live totals and keeps its original date. Intended for late changes that belong to a period already snapshotted (e.g. a deposit arriving the day after the 15th or 30th). The dialog shows old to new for each value.
+- If the latest snapshot is dated today, only "Replace today's snapshot" is offered.
+- Update is only offered for the most recent snapshot and only within 7 days of its date (`MAX_AMEND_DAYS`, enforced by the script). Older history is never rewritten from the app.
+- Update stores the live totals at the moment of saving, so it also captures any other balance changes made since the snapshot date.
+- Every changed value is recorded in the AuditLog.
 
 **Placement:** Home tab, near the net worth delta chip (V2 ME-04), and offered at the end of guided update mode (ME-04).
 
@@ -227,6 +233,7 @@ A single client module for all write calls.
 - Cash hides bank, interest rate and maturity date, consistent with V2.
 - `last_updated` is set to today by the script.
 - Bank, icon and option behaviour follow the ID and Option Rules section.
+- Entry point: a "New account" button in the Accounts tab header. The old "Update accounts in Google Sheets" button is shown only when in-app saving isn't configured.
 
 #### ME-02: Create goal
 
@@ -241,6 +248,7 @@ A single client module for all write calls.
 - Below the picker, an optional "Use a custom image" field takes an `icon_url` with a live preview. Empty means the category icon is used.
 - Clearing the field removes the override and reverts to the category icon.
 - A new goal appears last in the user's saved order.
+- Entry point: a "New goal" button in the Goals tab header. The old "Add a goal in Google Sheets" button is shown only when in-app saving isn't configured.
 
 #### ME-03: Edit account and edit goal
 
@@ -250,6 +258,7 @@ A single client module for all write calls.
 - `id` is read-only.
 - Only changed fields are written, and each is recorded in the AuditLog.
 - Editing an existing goal is also how the current goals get their `category` without touching the sheet.
+- Entry points: an **Edit** link beside Archive on each expanded account and on each goal card. The account form omits the balance (edited inline, which also stamps `last_updated`) and fields that don't apply to the chosen type are left untouched, never cleared. Saving with no changes shows "No changes to save."
 
 Included because create and archive leave an obvious gap: correcting a target, due date or status after the fact.
 
@@ -268,6 +277,7 @@ Included because create and archive leave an obvious gap: correcting a target, d
 - All changes are held in the client and sent in one `updateBalances` call at the end, so there is one lock and one write.
 - Final screen shows the changes and offers "Save snapshot" (QW-02).
 - Leaving mid-flow asks to discard or keep progress.
+- Built: entry points are the reminder banner's **Update now** (the Sheets link remains only when saving isn't configured) and an **Update all** button in the Accounts header. Inactive accounts are skipped; accounts follow sheet order. Typing the existing balance counts as "still correct". The review screen lists each change and the net AUD effect, and rows are tappable to revisit. "Save snapshot" waits until the refetched totals reflect the new balances (8 second cap).
 
 #### ME-05: Drag to switch tabs in the nav pill
 
@@ -276,15 +286,19 @@ Included because create and archive leave an obvious gap: correcting a target, d
 **Behaviour:**
 - The active indicator follows the finger with spring physics and snaps to the nearest tab on release.
 - Tab content changes on release, not continuously during the drag, to avoid flicker.
-- Tap behaviour is unchanged.
+- Tap behaviour is unchanged. A drag starts only from the selected indicator, so a press on any other tab is a plain tap, and the click that follows a drag is ignored.
+- While dragging, the tab under the indicator lights up as a preview. The indicator is confined to the tab area with no overshoot.
 - The drag is confined to the nav pill, so it does not conflict with the horizontal swipes in the geography section or converter cards.
 - Tabs remain real buttons with keyboard and screen reader support.
 
-**Technical notes:** implement with pointer events and hit-testing against tab bounds, driving the existing Framer Motion `layoutId` indicator. Haptic feedback via the Vibration API is not available on iOS Safari as far as I know, so feedback is visual only.
+**Technical notes:** built as one persistent indicator positioned from the tabs' final layout (computed, not measured mid-animation, so there is no rebound) and dragged with Framer Motion drag controls started from a pointer-down on the indicator. On release it springs from where it was dropped to the nearest tab. This replaces the per-tab `layoutId` indicator. Haptic feedback via the Vibration API is not available on iOS Safari as far as I know, so feedback is visual only.
 
 #### ME-06: Motion system
 
 See the Motion section below. Delivered as a shared set of tokens first, then applied screen by screen.
+
+**Delivered:** shared tokens in `src/utils/motion.js` (two spring presets, three durations, one easing, reduced-motion transition); `MotionConfig reducedMotion="user"` at the app root; sheets and toasts use the tokens; inline form errors shake (`FormError`); new account and goal rows flash briefly; archived accounts and goals slide out; a dropped goal flashes and lifts while dragged; goal progress and time bars fill from zero on entry with the threshold marker dropping in after; the delta chip number rolls and its arrow flips (`RollingNumber`); Accounts sections fade and reflow when the filter changes; the geography swipe has slight parallax and the map dots fade in outward from pulsing pins; the Convert sparkline draws left to right when the series changes and the trend label crossfades; the net worth chart morphs in 400ms between ranges; pull-to-refresh releases with a spring.
+**Not done:** donut sweep (there is no donut chart) and the skeleton shimmer (skeletons still pulse).
 
 ---
 
@@ -312,6 +326,8 @@ See the Motion section below. Delivered as a shared set of tokens first, then ap
 **Mobile fit:** at 390px wide the dot grid must stay legible. Dot spacing and size are tuned for that width first.
 
 **Flag icons:** use an SVG flag set (not emoji, which render inconsistently), round or rectangular to be decided with the design.
+
+**Built (decisions):** round flags (18px) with the AUD amount; all land dimmed (`#30363D`) with AU teal, JP gold and EC pink (grey was rejected as too dull); Pacific-centred Mercator crop (so the map is tall enough to fill the card), longitude 86E-300E and latitude 75N-58S, 2 degree grid (about 3,200 dots, 19 KB JSON). Ecuador's label opens to the left so it never clips. The geography section is now a two-view swipe (cards, map) with pagination dots; both views share the cards view's height so nothing below shifts. V2 ME-03's donut view was not built. Regenerate the dots with `node scripts/generate-world-dots.mjs <ne_110m_admin_0_countries.geojson>` (Natural Earth, public domain).
 
 **Acceptance criteria:**
 - [ ] Map asset renders crisply at 390px and desktop widths

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { WriteContext } from './writeContext.js'
 import { isWriteConfigured, writeToSheet, WriteError } from '../utils/sheetWrite.js'
+import { SPRING } from '../utils/motion.js'
+import { armSnapshotCelebration } from '../utils/snapshotCelebration.js'
 
 function Toast({ toast }) {
   const isError = toast.tone === 'error'
@@ -11,7 +13,7 @@ function Toast({ toast }) {
       initial={{ opacity: 0, y: 16, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: 8 }}
-      transition={{ type: 'spring', stiffness: 420, damping: 46, mass: 0.8 }}
+      transition={SPRING.snappy}
       role={isError ? 'alert' : 'status'}
       className={`font-dm-sans pointer-events-auto flex max-w-[min(92vw,26rem)] items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-medium shadow-lg backdrop-blur-xl ${
         isError
@@ -39,10 +41,18 @@ function Toast({ toast }) {
 export function WriteProvider({ onWritten, children }) {
   const [toast, setToast] = useState(/** @type {{ id: number, tone: 'success' | 'error', message: string } | null} */ (null))
   const [pendingCount, setPendingCount] = useState(0)
+  const [newRowId, setNewRowId] = useState(/** @type {string | null} */ (null))
+  const newRowTimer = useRef(/** @type {ReturnType<typeof setTimeout> | null} */ (null))
   const timer = useRef(/** @type {ReturnType<typeof setTimeout> | null} */ (null))
   const nextId = useRef(0)
 
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current)
+      if (newRowTimer.current) clearTimeout(newRowTimer.current)
+    },
+    [],
+  )
 
   const show = useCallback((tone, message) => {
     if (timer.current) clearTimeout(timer.current)
@@ -57,6 +67,15 @@ export function WriteProvider({ onWritten, children }) {
       try {
         const data = await writeToSheet(action, payload)
         onWritten()
+        if ((action === 'appendSnapshot' || action === 'updateSnapshot') && payload?.total_aud != null) {
+          armSnapshotCelebration(Number(payload.total_aud))
+        }
+        // A newly created account or goal gets a brief highlight once it appears in its list.
+        if ((action === 'createAccount' || action === 'createGoal') && typeof data?.id === 'string') {
+          setNewRowId(data.id)
+          if (newRowTimer.current) clearTimeout(newRowTimer.current)
+          newRowTimer.current = setTimeout(() => setNewRowId(null), 4000)
+        }
         if (opts.successMessage !== null) show('success', opts.successMessage ?? 'Saved')
         return { ok: true, data }
       } catch (e) {
@@ -71,8 +90,8 @@ export function WriteProvider({ onWritten, children }) {
   )
 
   const value = useMemo(
-    () => ({ write, pending: pendingCount > 0, configured: isWriteConfigured() }),
-    [write, pendingCount],
+    () => ({ write, pending: pendingCount > 0, configured: isWriteConfigured(), newRowId }),
+    [write, pendingCount, newRowId],
   )
 
   return (

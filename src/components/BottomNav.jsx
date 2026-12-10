@@ -1,5 +1,5 @@
-import { useCallback } from 'react'
-import { motion } from 'framer-motion'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { animate, motion, useDragControls, useMotionValue } from 'framer-motion'
 import { useNavigation } from '../context/useNavigation.js'
 
 const tabs = [
@@ -64,13 +64,149 @@ function IconConvert({ active }) {
 
 const icons = { home: IconHome, accounts: IconAccounts, goals: IconGoals, convert: IconConvert }
 
+const SPRING = { type: 'spring', stiffness: 420, damping: 46, mass: 0.8 }
+
 export function BottomNav() {
   const { tab, setTab, goToAccountsDefault } = useNavigation()
+
+  const containerRef = useRef(/** @type {HTMLDivElement | null} */ (null))
+  const pillRef = useRef(/** @type {HTMLDivElement | null} */ (null))
+  const buttonRefs = useRef(/** @type {Record<string, HTMLButtonElement | null>} */ ({}))
+  const x = useMotionValue(0)
+  const width = useMotionValue(0)
+  const controls = useDragControls()
+  const placed = useRef(false)
+  const dragging = useRef(false)
+  const didDrag = useRef(false)
+  const [hoverId, setHoverId] = useState(/** @type {string | null} */ (null))
+  const [box, setBox] = useState({ top: 0, height: 0, minX: 0, maxX: 0 })
 
   const switchTo = useCallback((id) => {
     if (id === 'accounts') { goToAccountsDefault(); return }
     setTab(/** @type {any} */ (id))
   }, [setTab, goToAccountsDefault])
+
+  // Where the indicator belongs once the labels have finished animating. Computed from final widths
+  // (not measured mid-animation) so the target never moves while the old tab collapses.
+  const finalGeometry = useCallback((id) => {
+    const container = containerRef.current
+    const activeBtn = buttonRefs.current[id]
+    if (!container || !activeBtn) return null
+    const root = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+    const cs = getComputedStyle(container)
+    const padL = parseFloat(cs.paddingLeft) || 0
+    const padR = parseFloat(cs.paddingRight) || 0
+    const gap = parseFloat(cs.columnGap) || 0
+    const inactiveW = 3.25 * root
+
+    const inner = /** @type {HTMLElement} */ (activeBtn.firstElementChild)
+    const ics = getComputedStyle(inner)
+    const icon = /** @type {HTMLElement} */ (inner.firstElementChild)
+    const label = /** @type {HTMLElement} */ (inner.lastElementChild)
+    const activeW =
+      (parseFloat(ics.paddingLeft) || 0) +
+      (parseFloat(ics.paddingRight) || 0) +
+      icon.offsetWidth +
+      (parseFloat(ics.columnGap) || 0) +
+      label.scrollWidth
+
+    const index = tabs.findIndex((t) => t.id === id)
+    const widths = tabs.map((_, i) => (i === index ? activeW : inactiveW))
+    const free = container.clientWidth - padL - padR - widths.reduce((a, b) => a + b, 0) - gap * (tabs.length - 1)
+    const spacing = gap + free / (tabs.length - 1)
+    let left = padL
+    for (let i = 0; i < index; i++) left += widths[i] + spacing
+
+    const cr = container.getBoundingClientRect()
+    const br = activeBtn.getBoundingClientRect()
+    return {
+      left,
+      width: activeW,
+      top: br.top - cr.top - container.clientTop,
+      height: br.height,
+      minX: padL,
+      maxX: container.clientWidth - padR - activeW,
+    }
+  }, [])
+
+  const target = useRef(/** @type {{ left: number, width: number } | null} */ (null))
+
+  const place = useCallback(() => {
+    if (dragging.current) return
+    const g = finalGeometry(tab)
+    const container = containerRef.current
+    if (!g || !container) return
+    setBox((prev) =>
+      prev.top === g.top && prev.height === g.height && prev.minX === g.minX && prev.maxX === g.maxX
+        ? prev
+        : { top: g.top, height: g.height, minX: g.minX, maxX: g.maxX },
+    )
+    if (!placed.current) {
+      x.set(g.left)
+      width.set(g.width)
+      placed.current = true
+      target.current = g
+      return
+    }
+    const t = target.current
+    if (t && Math.abs(t.left - g.left) < 0.5 && Math.abs(t.width - g.width) < 0.5) return
+    target.current = g
+    animate(x, g.left, SPRING)
+    animate(width, g.width, SPRING)
+  }, [tab, x, width, finalGeometry])
+
+  useLayoutEffect(() => {
+    place()
+  }, [place])
+
+  useEffect(() => {
+    const ro = new ResizeObserver(() => place())
+    Object.values(buttonRefs.current).forEach((el) => el && ro.observe(el))
+    if (containerRef.current) ro.observe(containerRef.current)
+    return () => ro.disconnect()
+  }, [place])
+
+  const nearestId = () => {
+    const pill = pillRef.current?.getBoundingClientRect()
+    if (!pill) return null
+    const cx = pill.left + pill.width / 2
+    let best = null
+    let bestDist = Infinity
+    for (const { id } of tabs) {
+      const r = buttonRefs.current[id]?.getBoundingClientRect()
+      if (!r) continue
+      const d = Math.abs(cx - (r.left + r.width / 2))
+      if (d < bestDist) {
+        bestDist = d
+        best = id
+      }
+    }
+    return best
+  }
+
+  // Dragging starts only from the selected indicator, so taps on other tabs stay plain taps.
+  const onPointerDown = (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    const pill = pillRef.current?.getBoundingClientRect()
+    if (!pill) return
+    if (e.clientX < pill.left || e.clientX > pill.right || e.clientY < pill.top || e.clientY > pill.bottom) return
+    controls.start(e)
+  }
+
+  const onDragEnd = () => {
+    const id = nearestId()
+    dragging.current = false
+    setHoverId(null)
+    if (id && id !== tab) switchTo(id)
+    else {
+      target.current = null
+      place()
+    }
+    // The click that follows a drag must not re-trigger the tab (Accounts would reset its filters).
+    window.setTimeout(() => { didDrag.current = false }, 120)
+  }
+
+  const shownId = hoverId ?? tab
 
   return (
     <nav
@@ -79,8 +215,11 @@ export function BottomNav() {
       aria-label="Main"
     >
       <div
-        className="flex w-[calc(100vw-1rem)] max-w-[377px] items-center justify-between gap-1 rounded-full px-[0.7rem] py-[0.72rem]"
+        ref={containerRef}
+        onPointerDown={onPointerDown}
+        className="relative flex w-[calc(100vw-1rem)] max-w-[377px] items-center justify-between gap-1 rounded-full px-[0.7rem] py-[0.72rem]"
         style={{
+          touchAction: 'pan-y',
           background: 'rgba(42, 52, 70, 0.42)',
           backdropFilter: 'blur(28px) saturate(1.6)',
           WebkitBackdropFilter: 'blur(28px) saturate(1.6)',
@@ -88,57 +227,75 @@ export function BottomNav() {
           boxShadow: '0 1px 0 rgba(255,255,255,0.06) inset, 0 8px 40px rgba(0,0,0,0.4)',
         }}
       >
+        <motion.div
+          ref={pillRef}
+          aria-hidden
+          drag="x"
+          dragControls={controls}
+          dragListener={false}
+          dragConstraints={{ left: box.minX, right: box.maxX }}
+          dragElastic={0}
+          dragMomentum={false}
+          onDragStart={() => {
+            dragging.current = true
+            didDrag.current = true
+          }}
+          onDrag={() => {
+            const id = nearestId()
+            setHoverId((prev) => (prev === id ? prev : id))
+          }}
+          onDragEnd={onDragEnd}
+          className="pointer-events-none absolute left-0 rounded-full"
+          style={{
+            x,
+            width,
+            top: box.top,
+            height: box.height,
+            background: 'linear-gradient(160deg, rgba(0, 230, 175, 0.28) 0%, rgba(0, 200, 150, 0.10) 55%, rgba(0, 175, 130, 0.18) 100%)',
+            backdropFilter: 'blur(12px)',
+            WebkitBackdropFilter: 'blur(12px)',
+            border: '1px solid rgba(0, 210, 160, 0.30)',
+            boxShadow: [
+              'inset 0 1.5px 0 rgba(255, 255, 255, 0.50)',
+              'inset 1px 0 0 rgba(255, 255, 255, 0.18)',
+              'inset -1px 0 0 rgba(255, 255, 255, 0.10)',
+              'inset 0 -1px 0 rgba(0, 0, 0, 0.12)',
+              '0 4px 16px rgba(0, 200, 150, 0.22)',
+              '0 1px 4px rgba(0, 0, 0, 0.25)',
+            ].join(', '),
+          }}
+        />
+
         {tabs.map(({ id, label }) => {
           const active = tab === id
           const Icon = icons[id]
           return (
             <button
               key={id}
+              ref={(el) => { buttonRefs.current[id] = el }}
               type="button"
-              onClick={() => switchTo(id)}
+              onClick={() => { if (!didDrag.current) switchTo(id) }}
               aria-current={active ? 'page' : undefined}
-              className={`relative flex items-center justify-center overflow-visible rounded-full outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${
+              className={`relative z-10 flex items-center justify-center overflow-visible rounded-full outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${
                 active ? 'shrink-0' : 'w-13 shrink-0'
               }`}
             >
-              <motion.span
-                className="relative flex items-center gap-[0.475rem] rounded-full px-3 py-[0.7rem]"
-              >
-                {active && (
-                  <motion.div
-                    layoutId="tab-active-pill"
-                    className="absolute inset-0 rounded-full"
-                    style={{
-                      background: 'linear-gradient(160deg, rgba(0, 230, 175, 0.28) 0%, rgba(0, 200, 150, 0.10) 55%, rgba(0, 175, 130, 0.18) 100%)',
-                      backdropFilter: 'blur(12px)',
-                      WebkitBackdropFilter: 'blur(12px)',
-                      border: '1px solid rgba(0, 210, 160, 0.30)',
-                      boxShadow: [
-                        'inset 0 1.5px 0 rgba(255, 255, 255, 0.50)',
-                        'inset 1px 0 0 rgba(255, 255, 255, 0.18)',
-                        'inset -1px 0 0 rgba(255, 255, 255, 0.10)',
-                        'inset 0 -1px 0 rgba(0, 0, 0, 0.12)',
-                        '0 4px 16px rgba(0, 200, 150, 0.22)',
-                        '0 1px 4px rgba(0, 0, 0, 0.25)',
-                      ].join(', '),
-                    }}
-                    transition={{ type: 'spring', stiffness: 420, damping: 46, mass: 0.8 }}
-                  />
-                )}
-
-                <span className="relative z-10 pointer-events-none">
-                  <Icon active={active} />
+              <span className="relative flex items-center gap-[0.475rem] rounded-full px-3 py-[0.7rem]">
+                <span className="pointer-events-none">
+                  <Icon active={shownId === id} />
                 </span>
 
                 <motion.span
-                  animate={{ width: active ? 'auto' : 0, opacity: active ? 1 : 0 }}
-                  transition={{ type: 'spring', stiffness: 420, damping: 46, mass: 0.8 }}
-                  className="relative z-10 overflow-hidden whitespace-nowrap font-dm-sans text-[1.07rem] font-semibold text-primary pointer-events-none"
+                  animate={{ maxWidth: active ? 110 : 0, opacity: active ? 1 : 0 }}
+                  transition={SPRING}
+                  className={`pointer-events-none overflow-hidden whitespace-nowrap font-dm-sans text-[1.07rem] font-semibold transition-colors ${
+                    shownId === id ? 'text-primary' : 'text-ink-muted'
+                  }`}
                   aria-hidden={!active}
                 >
                   {label}
                 </motion.span>
-              </motion.span>
+              </span>
             </button>
           )
         })}

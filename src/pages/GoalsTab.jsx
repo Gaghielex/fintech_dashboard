@@ -1,10 +1,17 @@
 import { useMemo, useState, useCallback, useRef } from 'react'
-import { Reorder, useDragControls } from 'framer-motion'
+import { AnimatePresence, motion, Reorder, useDragControls } from 'framer-motion'
 import { computeGoalsLiquidAud, getUpSaverAccounts } from '../utils/financeAggregate.js'
 import { computeGoalsLiquidAllocation } from '../utils/goalProgress.js'
 import { getGoalsSheetEditUrl } from '../utils/goalsSheetUrl.js'
 import { GoalsLiquidStrip } from '../components/goals/GoalsLiquidStrip.jsx'
 import { GoalCard } from '../components/goals/GoalCard.jsx'
+import { GoalFormSheet } from '../components/goals/GoalFormSheet.jsx'
+import { GoalSortMenu } from '../components/goals/GoalSortMenu.jsx'
+import { NewButton } from '../components/forms/NewButton.jsx'
+import { sortGoals } from '../utils/goalSort.js'
+import { isUpSaverSelected } from '../utils/upSaverDefaults.js'
+import { useWrite } from '../context/useWrite.js'
+import { DURATION, EASE_OUT, SPRING } from '../utils/motion.js'
 
 const GOAL_ORDER_KEY = 'goal_order'
 
@@ -22,8 +29,11 @@ function applyStoredOrder(goals, storedIds) {
 }
 
 function DraggableGoalCard({ goal, allocatedAud, ratesReady, onReorderStart, onReorderEnd }) {
+  const { newRowId } = useWrite()
   const controls = useDragControls()
   const [isDragging, setIsDragging] = useState(false)
+  /** Counts completed drags; each one remounts the flash so it plays again. */
+  const [drops, setDrops] = useState(0)
   const timerRef = useRef(null)
   const savedEvent = useRef(null)
   const startPos = useRef(null)
@@ -68,7 +78,10 @@ function DraggableGoalCard({ goal, allocatedAud, ratesReady, onReorderStart, onR
     deactivate()
   }
 
-  const handleDragEnd = () => deactivate()
+  const handleDragEnd = () => {
+    deactivate()
+    setDrops((n) => n + 1)
+  }
 
   return (
     <Reorder.Item
@@ -77,6 +90,10 @@ function DraggableGoalCard({ goal, allocatedAud, ratesReady, onReorderStart, onR
       dragListener={false}
       dragControls={controls}
       onDragEnd={handleDragEnd}
+      whileDrag={{ scale: 1.02, boxShadow: '0 18px 40px rgba(0, 0, 0, 0.45)' }}
+      transition={SPRING.snappy}
+      className="relative"
+      exit={{ opacity: 0, x: 48, transition: { duration: DURATION.base, ease: EASE_OUT } }}
       style={{
         opacity: isDragging ? 0.55 : 1,
         transition: 'opacity 0.2s ease',
@@ -85,10 +102,21 @@ function DraggableGoalCard({ goal, allocatedAud, ratesReady, onReorderStart, onR
         userSelect: 'none',
       }}
     >
+      {drops > 0 ? (
+        <motion.span
+          key={drops}
+          aria-hidden
+          className="pointer-events-none absolute inset-0 z-10 rounded-xl bg-primary/10 ring-2 ring-primary"
+          initial={{ opacity: 1 }}
+          animate={{ opacity: 0 }}
+          transition={{ duration: 1.2, ease: 'easeOut' }}
+        />
+      ) : null}
       <GoalCard
         goal={goal}
         allocatedAud={allocatedAud}
         ratesReady={ratesReady}
+        highlight={Boolean(goal.id) && goal.id === newRowId}
         dragHandle={
           <button
             type="button"
@@ -134,6 +162,8 @@ export function GoalsTab({
   spreadsheetId,
   sheetGids,
 }) {
+  const { configured: canWrite } = useWrite()
+  const [formOpen, setFormOpen] = useState(false)
   const [upSaversOnly, setUpSaversOnly] = useState(true)
   const [upSaverSelection, setUpSaverSelection] = useState(/** @type {Record<string, boolean>} */ ({}))
 
@@ -142,7 +172,7 @@ export function GoalsTab({
   const upSaverIds = useMemo(() => {
     if (!upSaversOnly) return undefined
     return upSaverAccounts
-      .filter((a) => upSaverSelection[a.id] !== false)
+      .filter((a) => isUpSaverSelected(upSaverSelection, a.id))
       .map((a) => a.id)
   }, [upSaversOnly, upSaverAccounts, upSaverSelection])
 
@@ -182,6 +212,11 @@ export function GoalsTab({
     localStorage.setItem(GOAL_ORDER_KEY, JSON.stringify(ids))
   }, [])
 
+  const handleSort = useCallback(
+    (mode) => handleReorder(sortGoals(orderedGoals, mode)),
+    [orderedGoals, handleReorder],
+  )
+
   const goalsUrl = useMemo(
     () =>
       spreadsheetId
@@ -213,7 +248,13 @@ export function GoalsTab({
 
       <section>
         <div className="mb-4">
-          <h2 className="font-syne text-base font-bold text-ink">Your goals</h2>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-syne text-base font-bold text-ink">Your goals</h2>
+            <div className="flex items-center gap-2">
+              {goals.length > 1 ? <GoalSortMenu onSort={handleSort} /> : null}
+              {canWrite ? <NewButton label="New goal" onClick={() => setFormOpen(true)} /> : null}
+            </div>
+          </div>
           {anyReordering && (
             <p className="font-dm-sans mt-1 flex items-center gap-1 text-xs text-ink-muted">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden>
@@ -237,6 +278,7 @@ export function GoalsTab({
             onReorder={handleReorder}
             className="space-y-4"
           >
+            <AnimatePresence>
             {orderedGoals.map((g, idx) => (
               <DraggableGoalCard
                 key={goalKey(g) || `goal-${idx}`}
@@ -247,26 +289,31 @@ export function GoalsTab({
                 onReorderEnd={() => setAnyReordering(false)}
               />
             ))}
+            </AnimatePresence>
           </Reorder.Group>
         )}
       </section>
 
-      <div className="mt-auto pt-2">
-        {goalsUrl ? (
-          <a
-            href={goalsUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-dm-sans flex w-full items-center justify-center rounded-xl bg-primary py-3 text-center text-sm font-semibold text-canvas transition hover:opacity-90"
-          >
-            Add a goal in Google Sheets
-          </a>
-        ) : (
-          <p className="font-dm-sans text-center text-xs text-ink-faint">
-            Set VITE_SHEET_ID to enable the sheet link.
-          </p>
-        )}
-      </div>
+      {!canWrite && (
+        <div className="mt-auto pt-2">
+          {goalsUrl ? (
+            <a
+              href={goalsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-dm-sans flex w-full items-center justify-center rounded-xl bg-primary py-3 text-center text-sm font-semibold text-canvas transition hover:opacity-90"
+            >
+              Add a goal in Google Sheets
+            </a>
+          ) : (
+            <p className="font-dm-sans text-center text-xs text-ink-faint">
+              Set VITE_SHEET_ID to enable the sheet link.
+            </p>
+          )}
+        </div>
+      )}
+
+      <GoalFormSheet open={formOpen} onClose={() => setFormOpen(false)} />
     </div>
   )
 }

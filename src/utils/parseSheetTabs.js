@@ -1,5 +1,6 @@
 import { normalizeSheetHeader } from './normalizeSheetHeader.js'
 import {
+  isTrueCell,
   parseDateCell,
   parseNumberCell,
   parseStringCell,
@@ -67,6 +68,7 @@ function coerceGoal(raw) {
     due_date: parseDateCell(raw.due_date),
     start_date: parseDateCell(raw.start_date),
     accent: parseStringCell(raw.accent) ?? '',
+    category: parseStringCell(raw.category)?.toLowerCase() ?? null,
     notes: parseStringCell(raw.notes),
     icon_url: parseStringCell(raw.icon_url) ?? null,
   }
@@ -115,10 +117,11 @@ export function parseTabByTitle(tabTitle, rows) {
   const records = rowsToRecordObjects(rows)
 
   if (key === 'accounts') {
-    return { kind: 'accounts', data: records.map(coerceAccount) }
+    // Archived rows are dropped here so every list, total and toggle excludes them.
+    return { kind: 'accounts', data: records.filter((r) => !isTrueCell(r.archived)).map(coerceAccount) }
   }
   if (key === 'goals') {
-    return { kind: 'goals', data: records.map(coerceGoal) }
+    return { kind: 'goals', data: records.filter((r) => !isTrueCell(r.archived)).map(coerceGoal) }
   }
   if (key === 'snapshots') {
     return { kind: 'net_worth_snapshots', data: records.map(coerceNetWorthSnapshot) }

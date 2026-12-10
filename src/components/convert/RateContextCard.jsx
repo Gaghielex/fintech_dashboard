@@ -1,4 +1,6 @@
-import { useMemo } from 'react'
+import { useId, useMemo } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { DURATION, EASE_OUT } from '../../utils/motion.js'
 import {
   computeFxTrend,
   describeFxRangePosition,
@@ -11,6 +13,8 @@ function formatShortDate(date) {
 }
 
 function Sparkline({ points, decimals, gradientId }) {
+  const reduced = useReducedMotion()
+  const clipId = useId()
   const width = 320
   const height = 160
   const pad = { top: 10, right: 44, bottom: 26, left: 8 }
@@ -52,6 +56,18 @@ function Sparkline({ points, decimals, gradientId }) {
         aria-hidden
       >
         <defs>
+          {/* The line is revealed left to right by growing this clip; the key restarts it when the series changes. */}
+          <clipPath id={clipId}>
+            <motion.rect
+              key={`${gradientId}-${svgPoints.length}-${svgPoints[0]}-${svgPoints[svgPoints.length - 1]}`}
+              x={0}
+              y={-20}
+              height={height + 40}
+              initial={reduced ? false : { width: 0 }}
+              animate={{ width: width + 20 }}
+              transition={{ duration: DURATION.slow * 1.5, ease: EASE_OUT }}
+            />
+          </clipPath>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#00c896" stopOpacity="0.18" />
             <stop offset="100%" stopColor="#00c896" stopOpacity="0" />
@@ -81,20 +97,22 @@ function Sparkline({ points, decimals, gradientId }) {
           strokeWidth="1"
           vectorEffect="non-scaling-stroke"
         />
-        <polyline
-          points={`${svgPoints[0]} ${svgPoints.join(' ')} ${svgPoints[svgPoints.length - 1].split(',')[0]},${chartBottom} ${svgPoints[0].split(',')[0]},${chartBottom}`}
-          fill={`url(#${gradientId})`}
-          stroke="none"
-        />
-        <polyline
-          points={svgPoints.join(' ')}
-          fill="none"
-          stroke="#00c896"
-          strokeWidth="2.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          vectorEffect="non-scaling-stroke"
-        />
+        <g clipPath={`url(#${clipId})`}>
+          <polyline
+            points={`${svgPoints[0]} ${svgPoints.join(' ')} ${svgPoints[svgPoints.length - 1].split(',')[0]},${chartBottom} ${svgPoints[0].split(',')[0]},${chartBottom}`}
+            fill={`url(#${gradientId})`}
+            stroke="none"
+          />
+          <polyline
+            points={svgPoints.join(' ')}
+            fill="none"
+            stroke="#00c896"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+          />
+        </g>
       </svg>
 
       {gridTicks.map((tick) => {
@@ -333,7 +351,17 @@ export function RateContextCard({
       <p
         className={`font-dm-sans mt-3 flex min-h-[2.75rem] items-center rounded-xl border px-3 py-2 text-xs leading-snug ${signalClass}`}
       >
-        {ratesReady ? guidance.label : 'Waiting for rate history...'}
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.span
+            key={ratesReady ? guidance.label : 'waiting'}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: DURATION.fast }}
+          >
+            {ratesReady ? guidance.label : 'Waiting for rate history...'}
+          </motion.span>
+        </AnimatePresence>
       </p>
 
       <div className="mt-3 grid grid-cols-3 gap-2">

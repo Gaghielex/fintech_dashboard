@@ -1,5 +1,7 @@
 import { formatMoney } from '../../utils/formatCurrency.js'
+import { useState } from 'react'
 import { computeGoalsStripStatus } from '../../utils/goalProgress.js'
+import { isUpSaverSelected } from '../../utils/upSaverDefaults.js'
 
 /**
  * @param {{
@@ -24,11 +26,12 @@ export function GoalsLiquidStrip({
   onUpSaverSelectionChange,
 }) {
   const status = computeGoalsStripStatus(goals, liquidAud)
+  const [listOpen, setListOpen] = useState(true)
 
   const hint = (() => {
     if (!upSaversOnly) return 'AUD liquid across all accounts'
     const selected = upSaverAccounts
-      .filter((a) => upSaverSelection[a.id] !== false)
+      .filter((a) => isUpSaverSelected(upSaverSelection, a.id))
       .map((a) => a.account_name)
     if (selected.length === 0) return 'No Up savers selected'
     return selected.join(' + ')
@@ -62,20 +65,46 @@ export function GoalsLiquidStrip({
 
       {/* Main toggle + sub-toggles in one card */}
       <div className="overflow-hidden rounded-xl border border-border bg-surface">
-        <label className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
-          <span className="font-dm-sans text-sm text-ink-muted">
-            Only Up savers account
-          </span>
-          <Toggle checked={upSaversOnly} onChange={onUpSaversOnlyChange} />
-        </label>
+        <div className="flex items-center gap-2 pr-4">
+          <label className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 py-3 pl-4">
+            <span className="font-dm-sans text-sm text-ink-muted">
+              Only Up savers account
+            </span>
+            <Toggle checked={upSaversOnly} onChange={onUpSaversOnlyChange} />
+          </label>
+          {upSaversOnly && upSaverAccounts.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setListOpen((o) => !o)}
+              aria-expanded={listOpen}
+              aria-label={listOpen ? 'Hide Up savers list' : 'Show Up savers list'}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-faint transition hover:bg-surface-1 hover:text-ink"
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+                style={{ transition: 'transform 0.2s', transform: listOpen ? 'rotate(180deg)' : 'none' }}
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
+          )}
+        </div>
 
-        {upSaversOnly && upSaverAccounts.length > 0 && (
+        {upSaversOnly && listOpen && upSaverAccounts.length > 0 && (
           <div className="border-t border-border/50 bg-surface-1/40 px-4 py-2.5 space-y-2.5">
             {upSaverAccounts.map((a) => (
               <SubToggleRow
                 key={a.id}
                 label={a.account_name}
-                checked={upSaverSelection[a.id] !== false}
+                checked={isUpSaverSelected(upSaverSelection, a.id)}
                 onChange={(v) => onUpSaverSelectionChange(a.id, v)}
               />
             ))}

@@ -1,4 +1,12 @@
 /**
+ * Sheets returns checkbox cells as "TRUE" / "FALSE" text.
+ * @param {unknown} raw
+ */
+export function isTrueCell(raw) {
+  return raw === true || String(raw ?? '').trim().toUpperCase() === 'TRUE'
+}
+
+/**
  * @param {string | number | null | undefined} raw
  * @returns {number | null}
  */

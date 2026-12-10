@@ -73,6 +73,8 @@ export function NetWorthChart({ data }) {
           fill="url(#netWorthGradient)"
           dot={{ fill: '#00c896', r: 3, strokeWidth: 0 }}
           activeDot={{ r: 5, fill: '#00c896', strokeWidth: 0 }}
+          animationDuration={400}
+          animationEasing="ease-out"
         />
       </AreaChart>
     </ResponsiveContainer>

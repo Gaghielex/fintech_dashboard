@@ -48,6 +48,9 @@ const GOAL_FIELDS = {
 const ACCOUNT_REQUIRED = ['account_name', 'country', 'currency', 'type', 'owner', 'balance', 'status'];
 const GOAL_REQUIRED = ['goal_name', 'target_amount_aud', 'start_date', 'due_date', 'category'];
 
+// The latest snapshot can be amended for this many days after its date; older history is never rewritten.
+const MAX_AMEND_DAYS = 7;
+
 class ValidationError extends Error {
   constructor(message, code) {
     super(message);
@@ -106,9 +109,10 @@ function doPost(e) {
 }
 
 const ACTIONS = {
-  updateBalance: (p) => updateBalances({ updates: [{ id: p.id, balance: p.balance }] }),
-  updateBalances,
+  updateBalance: (p) => updateBalances({ updates: [{ id: p.id, balance: p.balance }] }, 'updateBalance'),
+  updateBalances: (p) => updateBalances(p, 'updateBalances'),
   appendSnapshot,
+  updateSnapshot,
   archiveAccount: (p) => archiveRow(TABS.accounts, 'Account', 'archiveAccount', p),
   archiveGoal: (p) => archiveRow(TABS.goals, 'Goal', 'archiveGoal', p),
   createAccount,
@@ -119,7 +123,7 @@ const ACTIONS = {
 
 // ─── actions ─────────────────────────────────────────────────────────────────
 
-function updateBalances(p) {
+function updateBalances(p, actionName) {
   const updates = p.updates;
   if (!Array.isArray(updates) || updates.length === 0 || updates.length > 200) {
     throw new ValidationError('Send between 1 and 200 balance updates.');
@@ -149,18 +153,25 @@ function updateBalances(p) {
     const oldUpdated = display(item.hit.values[table.cols.last_updated - 1]);
     if (String(item.balance) !== oldBalance) {
       writeCell(table.sheet, item.hit.row, table.cols.balance, 'number', item.balance);
-      logAudit('updateBalances', item.id, 'balance', oldBalance, String(item.balance));
+      logAudit(actionName, item.id, 'balance', oldBalance, String(item.balance));
     }
     writeCell(table.sheet, item.hit.row, table.cols.last_updated, 'date', today);
-    logAudit('updateBalances', item.id, 'last_updated', oldUpdated, today);
+    logAudit(actionName, item.id, 'last_updated', oldUpdated, today);
   });
   return { updated: plan.length };
 }
 
-function appendSnapshot(p) {
-  const fields = { total_aud: { kind: 'number' }, liquid_aud: { kind: 'number' }, deposits_aud: { kind: 'number' } };
+const SNAPSHOT_FIELDS = { total_aud: { kind: 'number' }, liquid_aud: { kind: 'number' }, deposits_aud: { kind: 'number' } };
+
+function snapshotValues(p) {
   const values = {};
-  Object.keys(fields).forEach((k) => { values[k] = coerce(k, fields[k], p[k]); });
+  Object.keys(SNAPSHOT_FIELDS).forEach((k) => { values[k] = coerce(k, SNAPSHOT_FIELDS[k], p[k]); });
+  return values;
+}
+
+function appendSnapshot(p) {
+  const fields = SNAPSHOT_FIELDS;
+  const values = snapshotValues(p);
 
   openAudit();
   const table = openTable(TABS.snapshots);
@@ -190,6 +201,41 @@ function appendSnapshot(p) {
   Object.keys(fields).forEach((k) => writeCell(table.sheet, row, table.cols[k], 'number', values[k]));
   logAudit('appendSnapshot', today, 'row', '', JSON.stringify(values));
   return { date: today, replaced: false };
+}
+
+// Overwrites the most recent snapshot (date kept) with new totals. The script picks the row, never the client.
+function updateSnapshot(p) {
+  const values = snapshotValues(p);
+  openAudit();
+  const table = openTable(TABS.snapshots);
+  requireCols(table, ['date', 'total_aud', 'liquid_aud', 'deposits_aud']);
+  const rows = readRows(table);
+  const dateIdx = table.cols.date - 1;
+
+  let latest = -1;
+  let latestDate = '';
+  rows.forEach((r, i) => {
+    const d = display(r[dateIdx]).slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d >= latestDate) { latest = i; latestDate = d; }
+  });
+  if (latest < 0) {
+    throw new ValidationError('There is no snapshot to update yet. Save a new one instead.', 'NO_SNAPSHOT');
+  }
+  if (daysBetween(latestDate, todayStr()) > MAX_AMEND_DAYS) {
+    throw new ValidationError(
+      'The latest snapshot (' + latestDate + ') is more than ' + MAX_AMEND_DAYS + ' days old. Save a new snapshot instead.',
+      'SNAPSHOT_TOO_OLD',
+    );
+  }
+
+  const row = latest + 2;
+  Object.keys(SNAPSHOT_FIELDS).forEach((k) => {
+    const old = display(rows[latest][table.cols[k] - 1]);
+    if (old === String(values[k])) return;
+    writeCell(table.sheet, row, table.cols[k], 'number', values[k]);
+    logAudit('updateSnapshot', latestDate, k, old, String(values[k]));
+  });
+  return { date: latestDate, replaced: true };
 }
 
 function createAccount(p) {
@@ -515,6 +561,12 @@ function flushAudit(actor) {
 function tz() {
   if (!TZ) TZ = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
   return TZ;
+}
+
+function daysBetween(fromStr, toStr) {
+  const a = fromStr.split('-').map(Number);
+  const b = toStr.split('-').map(Number);
+  return Math.round((Date.UTC(b[0], b[1] - 1, b[2]) - Date.UTC(a[0], a[1] - 1, a[2])) / 86400000);
 }
 
 function todayStr() {

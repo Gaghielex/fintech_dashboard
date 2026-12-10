@@ -1,34 +1,13 @@
+import { motion, useReducedMotion } from 'framer-motion'
 import { formatMoney } from '../../utils/formatCurrency.js'
+import { DURATION, EASE_OUT, SPRING } from '../../utils/motion.js'
 import {
   computeGoalMetrics,
   SCHEDULE_STATUS_LABEL,
 } from '../../utils/goalProgress.js'
 import { GoalCompletionDonut } from './GoalCompletionDonut.jsx'
-import { InstitutionLogo } from '../InstitutionLogo.jsx'
-
-const ACCENT_ICON_CLS = {
-  gold:   'bg-accent-gold/20 text-accent-gold',
-  pink:   'bg-accent-pink/20 text-accent-pink',
-  orange: 'bg-accent-orange/20 text-accent-orange',
-  teal:   'bg-primary/15 text-primary',
-}
-
-function GoalIcon({ accent }) {
-  const cls = ACCENT_ICON_CLS[accent] ?? ACCENT_ICON_CLS.teal
-  return (
-    <span
-      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${cls}`}
-      aria-hidden
-    >
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-        <path
-          d="M12 3 2 8.5 12 14l10-5.5L12 3Zm0 5.5L4.2 8.5 12 11.8l7.8-3.3L12 8.5ZM4 11.5v4L12 21l8-5.5v-4L12 16 4 11.5Z"
-          fill="currentColor"
-        />
-      </svg>
-    </span>
-  )
-}
+import { ArchiveGoal } from './ArchiveGoal.jsx'
+import { GoalAvatar } from './GoalAvatar.jsx'
 
 /** @param {{ status: import('../../utils/goalProgress.js').ScheduleStatus }} props */
 function scheduleBadgeClass(status) {
@@ -65,7 +44,8 @@ function StatusBadge({ status }) {
  *   dragHandle?: React.ReactNode,
  * }} props
  */
-export function GoalCard({ goal, allocatedAud, ratesReady, dragHandle }) {
+export function GoalCard({ goal, allocatedAud, ratesReady, dragHandle, highlight = false }) {
+  const reduced = useReducedMotion()
   const now = new Date()
   const m = computeGoalMetrics(goal, allocatedAud, now)
   const accent = String(goal.accent || 'teal').toLowerCase()
@@ -119,15 +99,26 @@ export function GoalCard({ goal, allocatedAud, ratesReady, dragHandle }) {
         WebkitUserSelect: 'none',
       }}
     >
+      {highlight ? (
+        <motion.span
+          aria-hidden
+          className="pointer-events-none absolute inset-0 rounded-xl ring-2 ring-primary"
+          initial={{ opacity: 1 }}
+          animate={{ opacity: 0 }}
+          transition={{ duration: 2.2, ease: 'easeOut' }}
+        />
+      ) : null}
       {dragHandle}
       {dragHandle && <div className="mb-3 -mx-3.5 border-t border-border/50" />}
       <header className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-1 items-start gap-2">
-          {goal.icon_url ? (
-            <InstitutionLogo name={goal.goal_name} iconUrl={goal.icon_url} size={32} />
-          ) : (
-            <GoalIcon accent={accent} />
-          )}
+          <GoalAvatar
+            name={goal.goal_name}
+            iconUrl={goal.icon_url}
+            category={goal.category}
+            accent={accent}
+            size={32}
+          />
           <div className="min-w-0 flex-1">
             <h2 className="font-syne truncate text-base font-extrabold leading-snug text-ink">
               {goal.goal_name || 'Untitled goal'}
@@ -149,14 +140,19 @@ export function GoalCard({ goal, allocatedAud, ratesReady, dragHandle }) {
 
       <div className="mt-3">
         <div className="relative h-2 overflow-hidden rounded-full bg-surface-1">
-          <div
+          <motion.div
             className={`h-full rounded-full ${fillClass}`}
-            style={{ width: `${ratesReady ? m.progressPct : 0}%` }}
+            initial={reduced ? false : { width: 0 }}
+            animate={{ width: `${ratesReady ? m.progressPct : 0}%` }}
+            transition={{ duration: DURATION.slow, ease: EASE_OUT }}
           />
           {showThresholdTick ? (
-            <div
+            <motion.div
               className="pointer-events-none absolute top-1/2 z-10 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-canvas bg-ink"
               style={{ left: `${m.thresholdPct}%` }}
+              initial={reduced ? false : { opacity: 0, scale: 0.3 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ ...SPRING.snappy, delay: 0.3 }}
               title="Schedule threshold"
             />
           ) : null}
@@ -220,12 +216,16 @@ export function GoalCard({ goal, allocatedAud, ratesReady, dragHandle }) {
           </span>
         </div>
         <div className="mt-1 h-1 overflow-hidden rounded-full bg-surface-1">
-          <div
+          <motion.div
             className="h-full rounded-full bg-ink-faint/80"
-            style={{ width: `${ratesReady ? timeBarPct : 0}%` }}
+            initial={reduced ? false : { width: 0 }}
+            animate={{ width: `${ratesReady ? timeBarPct : 0}%` }}
+            transition={{ duration: DURATION.slow, ease: EASE_OUT }}
           />
         </div>
       </div>
+
+      <ArchiveGoal goal={goal} />
     </article>
   )
 }

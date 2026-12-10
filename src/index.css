@@ -112,3 +112,44 @@
     background-size: 128px 128px;
   }
 }
+
+/* Dot-matrix map (V3 HE-01): dots fade in outward from the pins once the map scrolls into view. */
+.map-dot {
+  opacity: 0;
+}
+[data-revealed='true'] .map-dot {
+  animation: map-dot-in 0.5s ease-out forwards;
+  animation-delay: var(--d, 0s);
+}
+@keyframes map-dot-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.map-pin-pulse {
+  animation: map-pin-pulse 2.6s ease-out infinite;
+}
+@keyframes map-pin-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  70%,
+  100% {
+    transform: scale(3);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-dot {
+    opacity: 1;
+    animation: none !important;
+  }
+  .map-pin-pulse {
+    animation: none;
+    opacity: 0;
+  }
+}

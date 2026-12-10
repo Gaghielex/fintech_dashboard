@@ -2,10 +2,20 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { scrollAppToTop } from '../utils/scrollAppToTop.js'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useNavigation } from '../context/useNavigation.js'
+import { DURATION, EASE_OUT, SPRING } from '../utils/motion.js'
 import { convertToAud } from '../utils/currencyConvert.js'
 import { formatMoney } from '../utils/formatCurrency.js'
 import { getAccountsSheetEditUrl } from '../utils/goalsSheetUrl.js'
 import { InstitutionLogo } from '../components/InstitutionLogo.jsx'
+import { BalanceEditor } from '../components/accounts/BalanceEditor.jsx'
+import { ArchiveAccount } from '../components/accounts/ArchiveAccount.jsx'
+import { UpdateBalancesCard } from '../components/guided/UpdateBalancesCard.jsx'
+import { useUpdateCard } from '../components/guided/useUpdateCard.js'
+import { useGuidedUpdate } from '../context/guidedUpdateContext.js'
+import { useWrite } from '../context/useWrite.js'
+import { AccountFormSheet } from '../components/accounts/AccountFormSheet.jsx'
+import { UpdateAllIcon } from '../components/icons/UpdateAllIcon.jsx'
+import { NewButton } from '../components/forms/NewButton.jsx'
 
 // ─── constants ───────────────────────────────────────────────────────────────
 
@@ -145,8 +155,10 @@ function OwnerInitial({ owner }) {
 
 // ─── account row ─────────────────────────────────────────────────────────────
 
-function AccountRow({ account, rates, staleThresholdDays }) {
+function AccountRow({ account, rates, staleThresholdDays, onEdit }) {
   const [open, setOpen] = useState(false)
+  const { configured: canEdit, newRowId } = useWrite()
+  const isNew = Boolean(account.id) && account.id === newRowId
 
   const t = norm(account.type)
   const st = norm(account.status)
@@ -160,11 +172,15 @@ function AccountRow({ account, rates, staleThresholdDays }) {
     (t === 'savings' || t === 'term_deposit' || t === 'super') &&
     account.interest_rate != null
   const hasDetail =
-    showRate || account.maturity_date || account.last_updated || account.notes
+    canEdit || showRate || account.maturity_date || account.last_updated || account.notes
 
   return (
-    <div
-      className={`border-t border-border/40 ${isInactive ? 'opacity-40' : isStale ? 'border-l-2 border-l-warning/60' : ''}`}
+    <motion.div
+      className={`overflow-hidden border-t border-border/40 ${isInactive ? 'opacity-40' : isStale ? 'border-l-2 border-l-warning/60' : ''}`}
+      initial={isNew ? { backgroundColor: 'rgba(0, 200, 150, 0.22)' } : false}
+      animate={{ backgroundColor: isNew ? ['rgba(0, 200, 150, 0.22)', 'rgba(0, 200, 150, 0)'] : 'rgba(0, 200, 150, 0)' }}
+      exit={{ opacity: 0, x: 48, height: 0, transition: { duration: DURATION.base, ease: EASE_OUT } }}
+      transition={{ duration: 1.6, ease: 'easeOut' }}
     >
       <button
         type="button"
@@ -267,11 +283,25 @@ function AccountRow({ account, rates, staleThresholdDays }) {
                   </div>
                 )}
               </dl>
+              <BalanceEditor account={account} rates={rates} trailing={
+                  <div className="flex items-center gap-3">
+                    {onEdit && (
+                      <button
+                        type="button"
+                        onClick={() => onEdit(account)}
+                        className="font-dm-sans text-xs font-medium text-ink-faint underline-offset-2 transition hover:text-primary hover:underline"
+                      >
+                        Edit
+                      </button>
+                    )}
+                    <ArchiveAccount account={account} rates={rates} />
+                  </div>
+                } />
             </div>
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+    </motion.div>
   )
 }
 
@@ -291,12 +321,18 @@ function AccountSection({
   accounts,
   rates,
   staleThresholdDays,
+  onEdit,
   variant = 'default',
 }) {
   const isRetirement = variant === 'retirement'
 
   return (
-    <div
+    <motion.div
+      layout="position"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0, transition: { duration: DURATION.fast } }}
+      transition={{ layout: SPRING.soft, opacity: { duration: DURATION.base } }}
       className={`overflow-hidden rounded-xl border backdrop-blur-xl ${
         isRetirement ? 'border-accent-gold/40' : 'border-white/[0.06]'
       }`}
@@ -359,17 +395,20 @@ function AccountSection({
 
       {!collapsed && (
         <div>
+          <AnimatePresence initial={false}>
           {accounts.map((a) => (
             <AccountRow
               key={a.id || `${a.bank}-${a.account_name}`}
               account={a}
               rates={rates}
               staleThresholdDays={staleThresholdDays}
+              onEdit={onEdit}
             />
           ))}
+          </AnimatePresence>
         </div>
       )}
-    </div>
+    </motion.div>
   )
 }
 
@@ -398,6 +437,11 @@ export function AccountsTab({
   sheetGids,
 }) {
   const { accountsEntry } = useNavigation()
+  const { configured: canWrite } = useWrite()
+  const { openGuidedUpdate } = useGuidedUpdate()
+  const updateCard = useUpdateCard(accounts, 'update_card_dismissed_accounts')
+  const [formOpen, setFormOpen] = useState(false)
+  const [editing, setEditing] = useState(/** @type {import('../types/sheetTypes.js').AccountRow | null} */ (null))
   const rates = useMemo(
     () => latestRates ?? { JPY: 0, USD: 0 },
     [latestRates],
@@ -606,26 +650,47 @@ export function AccountsTab({
 
   return (
     <div className="space-y-4 pb-6 pt-8 px-5">
-      <header>
-        <h1 className="font-syne text-2xl font-extrabold tracking-tight text-ink">
-          Accounts
-        </h1>
-        <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          {loading ? (
-            <p className="font-dm-sans text-sm text-ink-muted">Loading…</p>
-          ) : (
-            <>
-              <span className="font-dm-mono text-xl font-bold tabular-nums text-primary">
-                {formatMoney(totalVisibleAud, 'AUD', { maxFractionDigits: 0 })}
-              </span>
-              <span className="font-dm-sans text-xs text-ink-muted">
-                · {searchedAccounts.length} account
-                {searchedAccounts.length === 1 ? '' : 's'}
-              </span>
-            </>
-          )}
+      <header className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="font-syne text-2xl font-extrabold tracking-tight text-ink">
+            Accounts
+          </h1>
+          <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            {loading ? (
+              <p className="font-dm-sans text-sm text-ink-muted">Loading…</p>
+            ) : (
+              <>
+                <span className="font-dm-mono text-xl font-bold tabular-nums text-primary">
+                  {formatMoney(totalVisibleAud, 'AUD', { maxFractionDigits: 0 })}
+                </span>
+                <span className="font-dm-sans text-xs text-ink-muted">
+                  · {searchedAccounts.length} account
+                  {searchedAccounts.length === 1 ? '' : 's'}
+                </span>
+              </>
+            )}
+          </div>
         </div>
       </header>
+
+      {canWrite ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <NewButton label="New account" square onClick={() => setFormOpen(true)} />
+          {updateCard.canGuidedUpdate ? (
+            <button
+              type="button"
+              onClick={openGuidedUpdate}
+              aria-label="Update all balances"
+              title="Update all balances"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-1/50 text-ink-muted transition hover:bg-surface-1 hover:text-ink"
+            >
+              <UpdateAllIcon size={18} />
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      <UpdateBalancesCard state={updateCard} className="" />
 
       {error && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-negative/40 bg-negative/10 px-3 py-2">
@@ -742,6 +807,7 @@ export function AccountsTab({
         </p>
       ) : (
         <div className="space-y-3">
+          <AnimatePresence initial={false}>
           {sections.map((s) => (
             <AccountSection
               key={s.key}
@@ -758,28 +824,41 @@ export function AccountsTab({
               accounts={s.accounts}
               rates={rates}
               staleThresholdDays={staleThresholdDays}
+              onEdit={canWrite ? setEditing : undefined}
               variant={s.variant}
             />
           ))}
+          </AnimatePresence>
         </div>
       )}
 
-      <div className="pt-2">
-        {accountsUrl ? (
-          <a
-            href={accountsUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-dm-sans flex w-full items-center justify-center rounded-xl bg-primary py-3 text-center text-sm font-semibold text-canvas transition hover:opacity-90"
-          >
-            Update accounts in Google Sheets
-          </a>
-        ) : (
-          <p className="font-dm-sans text-center text-xs text-ink-faint">
-            Set VITE_SHEET_ID to enable the sheet link.
-          </p>
-        )}
-      </div>
+      {!canWrite && (
+        <div className="pt-2">
+          {accountsUrl ? (
+            <a
+              href={accountsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-dm-sans flex w-full items-center justify-center rounded-xl bg-primary py-3 text-center text-sm font-semibold text-canvas transition hover:opacity-90"
+            >
+              Update accounts in Google Sheets
+            </a>
+          ) : (
+            <p className="font-dm-sans text-center text-xs text-ink-faint">
+              Set VITE_SHEET_ID to enable the sheet link.
+            </p>
+          )}
+        </div>
+      )}
+
+      <AccountFormSheet open={formOpen} onClose={() => setFormOpen(false)} accounts={accounts} />
+      <AccountFormSheet
+        key={editing?.id ?? 'none'}
+        open={editing !== null}
+        onClose={() => setEditing(null)}
+        accounts={accounts}
+        account={editing ?? undefined}
+      />
     </div>
   )
 }

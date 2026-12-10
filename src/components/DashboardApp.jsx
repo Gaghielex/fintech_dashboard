@@ -12,6 +12,7 @@ import { HomeTab } from '../pages/HomeTab.jsx'
 import { AccountsTab } from '../pages/AccountsTab.jsx'
 import { GoalsTab } from '../pages/GoalsTab.jsx'
 import { ConvertTab } from '../pages/ConvertTab.jsx'
+import { GuidedUpdateProvider } from './guided/GuidedUpdateProvider.jsx'
 
 /**
  * Fixed indicator that appears at the top of the viewport on pull or while
@@ -29,7 +30,7 @@ function PullIndicator({ pullY, threshold, refreshing }) {
         top: 'calc(env(safe-area-inset-top, 0px) + 10px)',
         opacity: refreshing ? 1 : Math.min(1, progress * 1.6),
         transform: `translateX(-50%) translateY(${refreshing ? 0 : (1 - progress) * -18}px) scale(${refreshing ? 1 : 0.65 + progress * 0.35})`,
-        transition: pullY === 0 && !refreshing ? 'opacity 0.25s ease-out, transform 0.25s ease-out' : 'none',
+        transition: pullY === 0 && !refreshing ? 'opacity 0.25s ease-out, transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1)' : 'none',
       }}
       aria-hidden
     >
@@ -81,7 +82,12 @@ function DashboardBody({ sheet, fx, numbersVisible, onToggleNumbers }) {
   }
 
   return (
-    <>
+    <GuidedUpdateProvider
+      accounts={accounts}
+      settings={settings}
+      latestRates={latestRates}
+      netWorthSnapshots={sheet.data?.netWorthSnapshots ?? []}
+    >
       {tab === 'home' ? (
         <HomeTab
           accounts={accounts}
@@ -129,7 +135,7 @@ function DashboardBody({ sheet, fx, numbersVisible, onToggleNumbers }) {
           fx={fx}
         />
       ) : null}
-    </>
+    </GuidedUpdateProvider>
   )
 }
 
