@@ -56,9 +56,11 @@ export function useSheetData() {
       try {
         const metas = await fetchSpreadsheetSheetMetas(spreadsheetId, apiKey)
         if (cancelled) return
-        const titles = metas.map((m) => m.title)
+        // AuditLog is script-written and grows forever; the app never reads it.
+        const readable = metas.filter((m) => m.title !== 'AuditLog')
+        const titles = readable.map((m) => m.title)
         const sheetGids = Object.fromEntries(
-          metas.map((m) => [m.title, m.sheetId]),
+          readable.map((m) => [m.title, m.sheetId]),
         )
         const batch = await batchGetValuesForTabs(
           spreadsheetId,

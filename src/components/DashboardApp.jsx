@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { NavigationProvider } from '../context/NavigationProvider.jsx'
+import { WriteProvider } from '../context/WriteProvider.jsx'
 import { useNavigation } from '../context/useNavigation.js'
 import { AppShell } from './AppShell.jsx'
 import { SheetLoadError } from './SheetLoadError.jsx'
@@ -148,6 +149,7 @@ export default function DashboardApp() {
   const onToggleNumbers = useCallback(() => setNumbersVisible((v) => !v), [])
 
   return (
+    <WriteProvider onWritten={sheet.refetch}>
     <NavigationProvider>
       <AppShell>
         <PullIndicator pullY={ptr.pullY} threshold={ptr.threshold} refreshing={refreshing} />
@@ -159,5 +161,6 @@ export default function DashboardApp() {
         />
       </AppShell>
     </NavigationProvider>
+    </WriteProvider>
   )
 }

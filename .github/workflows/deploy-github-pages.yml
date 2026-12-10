@@ -4,7 +4,7 @@
 # 1. Repo → Settings → Pages → Build and deployment → Source: "GitHub Actions"
 # 2. Repo → Settings → Secrets and variables → Actions → add repository secrets
 #    used at build time (same names as your .env): VITE_SHEETS_API_KEY,
-#    VITE_SHEET_ID, VITE_APP_PASSWORD
+#    VITE_SHEET_ID, VITE_APP_PASSWORD, VITE_WRITE_URL, VITE_WRITE_SECRET
 # 3. Site URL: https://<username>.github.io/fintech_dashboard/
 
 name: Deploy to GitHub Pages
@@ -44,6 +44,8 @@ jobs:
           VITE_SHEETS_API_KEY: ${{ secrets.VITE_SHEETS_API_KEY }}
           VITE_SHEET_ID: ${{ secrets.VITE_SHEET_ID }}
           VITE_APP_PASSWORD: ${{ secrets.VITE_APP_PASSWORD }}
+          VITE_WRITE_URL: ${{ secrets.VITE_WRITE_URL }}
+          VITE_WRITE_SECRET: ${{ secrets.VITE_WRITE_SECRET }}
         run: npm run build
 
       - name: Upload Pages artifact
