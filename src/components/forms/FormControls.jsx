@@ -56,10 +56,13 @@ export function Chips({ options, value, onChange, disabled }) {
   )
 }
 
-/** Sticky action bar so Save stays reachable in a long, scrolling sheet. */
+/**
+ * Action bar pinned to the bottom of a sheet so Save stays reachable. It is solid, so nothing shows through
+ * it, and it sits flush with the bottom edge (padded for the home indicator).
+ */
 export function FormFooter({ children }) {
   return (
-    <div className="sticky bottom-0 -mx-5 mt-5 flex items-center gap-2 border-t border-border/40 bg-surface px-5 pb-1 pt-3">
+    <div className="sticky bottom-0 z-10 -mx-5 mt-auto flex items-center gap-2 border-t border-border bg-surface px-5 pt-3" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
       {children}
     </div>
   )

@@ -72,18 +72,20 @@ function GoalFormBody({ goal, onClose }) {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4">
+    <form onSubmit={submit} className="flex flex-1 flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
         <h2 id="goal-form-title" className="font-syne text-lg font-extrabold tracking-tight text-ink">
           {editing ? 'Edit goal' : 'New goal'}
         </h2>
-        <GoalAvatar
-          name={form.name || 'Goal'}
-          iconUrl={form.iconUrl.trim() || null}
-          category={form.category}
-          accent={form.accent}
-          size={40}
-        />
+        {form.category || form.iconUrl.trim() || form.name.trim() ? (
+          <GoalAvatar
+            name={form.name || 'Goal'}
+            iconUrl={form.iconUrl.trim() || null}
+            category={form.category}
+            accent={form.accent}
+            size={40}
+          />
+        ) : null}
       </div>
 
       <Field label="Goal name">
@@ -119,12 +121,12 @@ function GoalFormBody({ goal, onClose }) {
         />
       </Field>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-4">
         <Field label="Start date">
-          <input type="date" className={inputClass} value={form.start} disabled={pending} onChange={(e) => set({ start: e.target.value })} />
+          <input type="date" className={`${inputClass} min-w-0`} value={form.start} disabled={pending} onChange={(e) => set({ start: e.target.value })} />
         </Field>
         <Field label="Due date">
-          <input type="date" className={inputClass} value={form.due} disabled={pending} onChange={(e) => set({ due: e.target.value })} />
+          <input type="date" className={`${inputClass} min-w-0`} value={form.due} disabled={pending} onChange={(e) => set({ due: e.target.value })} />
         </Field>
       </div>
 
@@ -211,7 +213,7 @@ function GoalFormBody({ goal, onClose }) {
  */
 export function GoalFormSheet({ open, onClose, goal }) {
   return (
-    <ModalSheet open={open} onClose={onClose} labelledBy="goal-form-title">
+    <ModalSheet open={open} onClose={onClose} labelledBy="goal-form-title" tall>
       <GoalFormBody goal={goal} onClose={onClose} />
     </ModalSheet>
   )

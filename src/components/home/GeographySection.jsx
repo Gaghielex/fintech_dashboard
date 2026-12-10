@@ -38,10 +38,10 @@ export function GeographySection({
   const scrollerRef = useRef(/** @type {HTMLDivElement | null} */ (null))
   const [active, setActive] = useState(0)
   const reduced = useReducedMotion()
-  // Slight parallax: each view's content drifts a little against the swipe (V3 ME-06).
+  // Slight parallax on the map only (V3 ME-06). It drifts inside the gap between the views and never into the
+  // cards, so the neighbouring view's border can't show at the edge.
   const { scrollXProgress } = useScroll({ container: scrollerRef })
-  const cardsX = useTransform(scrollXProgress, [0, 1], [0, 16])
-  const mapX = useTransform(scrollXProgress, [0, 1], [-16, 0])
+  const mapX = useTransform(scrollXProgress, [0, 1], [-10, 0])
 
   /** Distance between one slide's start and the next, including the gap between slides. */
   const stride = () => {
@@ -69,11 +69,11 @@ export function GeographySection({
       <div
         ref={scrollerRef}
         onScroll={onScroll}
-        className="flex snap-x snap-mandatory items-stretch gap-3 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex snap-x snap-mandatory items-stretch gap-4 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         style={{ overscrollBehaviorX: 'contain' }}
       >
         <div className="w-full shrink-0 snap-start">
-          <motion.div className="grid auto-rows-fr grid-cols-2 gap-3" style={reduced ? undefined : { x: cardsX }}>
+          <div className="grid auto-rows-fr grid-cols-2 gap-3">
             <GeographyTile
               flag={GEO_FLAGS.AU}
               title="Australia"
@@ -115,7 +115,7 @@ export function GeographySection({
               onNavigate={goToAccountsRetirement}
               variant="retirement"
             />
-          </motion.div>
+          </div>
         </div>
 
         <div className="w-full shrink-0 snap-start">

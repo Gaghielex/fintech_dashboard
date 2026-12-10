@@ -34,9 +34,13 @@ export function Select({ options, value, onChange, placeholder = 'Choose…', di
     const el = btnRef.current
     if (!el) return
     const r = el.getBoundingClientRect()
+    // Space is measured against the visible area, so an open on-screen keyboard counts as the bottom edge.
+    const vv = window.visualViewport
     const vh = window.innerHeight
-    const below = vh - r.bottom - GAP - 12
-    const above = r.top - GAP - 12
+    const visibleTop = vv ? vv.offsetTop : 0
+    const visibleBottom = vv ? vv.offsetTop + vv.height : vh
+    const below = visibleBottom - r.bottom - GAP - 12
+    const above = r.top - visibleTop - GAP - 12
     const flip = below < Math.min(MAX_LIST_PX, options.length * 44 + 8) && above > below
     setRect(
       flip

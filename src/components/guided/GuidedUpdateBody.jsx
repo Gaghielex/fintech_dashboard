@@ -73,6 +73,10 @@ function AccountStep({ account, decision, index, total, rates, ratesReady, onDec
   const unchanged = next?.kind === 'confirm'
   const days = daysSinceYmd(account.last_updated)
   const aud = ratesReady && currency !== 'AUD' && next ? convertToAud(next.balance, currency, rates) : null
+  // Change against the recorded balance, in percent. Not shown for a zero starting balance (no meaningful %).
+  const current = round2(account.balance)
+  const changePct = next?.kind === 'update' && current !== 0 ? ((next.balance - current) / Math.abs(current)) * 100 : null
+  const up = changePct !== null && changePct >= 0
 
   const submit = (e) => {
     e.preventDefault()
@@ -80,7 +84,7 @@ function AccountStep({ account, decision, index, total, rates, ratesReady, onDec
   }
 
   return (
-    <form onSubmit={submit}>
+    <form onSubmit={submit} className="flex flex-1 flex-col">
       <Header
         title="Update balances"
         right={<CloseX onClick={onClose} />}
@@ -116,22 +120,36 @@ function AccountStep({ account, decision, index, total, rates, ratesReady, onDec
 
       <label className="mt-4 block">
         <span className="font-dm-sans text-xs font-medium text-ink-muted">Balance now ({currency})</span>
-        <input
-          className={`${inputClass} font-dm-mono mt-1 tabular-nums`}
-          value={text}
-          inputMode="decimal"
-          autoComplete="off"
-          onFocus={(e) => e.target.select()}
-          onChange={(e) => {
-            if (TYPING_OK.test(e.target.value)) setText(e.target.value)
-          }}
-        />
+        <div className="relative mt-1">
+          <input
+            className={`${inputClass} font-dm-mono tabular-nums ${changePct !== null ? 'pr-28' : ''}`}
+            value={text}
+            inputMode="decimal"
+            autoComplete="off"
+            onFocus={(e) => e.target.select()}
+            onChange={(e) => {
+              if (TYPING_OK.test(e.target.value)) setText(e.target.value)
+            }}
+          />
+          {changePct !== null ? (
+            <span
+              aria-label={`${up ? 'Up' : 'Down'} ${Math.abs(changePct).toFixed(1)} percent`}
+              className={`font-dm-mono pointer-events-none absolute right-3 top-1/2 inline-flex -translate-y-1/2 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
+                up ? 'bg-primary/15 text-primary' : 'bg-accent-pink/15 text-accent-pink'
+              }`}
+            >
+              <span aria-hidden>{up ? '▲' : '▼'}</span>
+              {up ? '+' : '-'}
+              {Math.abs(changePct) >= 100 ? Math.abs(changePct).toFixed(0) : Math.abs(changePct).toFixed(1)}%
+            </span>
+          ) : null}
+        </div>
         {aud !== null ? (
           <span className="font-dm-sans mt-1 block text-[11px] text-ink-faint">About {formatMoney(aud, 'AUD')}</span>
         ) : null}
       </label>
 
-      <div className="mt-5 flex items-center gap-2">
+      <div className="sticky bottom-0 z-10 -mx-5 mt-auto flex items-center gap-2 border-t border-border bg-surface px-5 pt-3" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
         {index > 0 || reviewing ? (
           <button type="button" onClick={onBack} className={GHOST}>
             Back
@@ -179,7 +197,7 @@ function Review({ list, decisions, rates, onJump, onBack, onClose, onSave }) {
   }
 
   return (
-    <div>
+    <div className="flex flex-1 flex-col">
       <Header
         title="Review"
         right={<CloseX onClick={onClose} disabled={pending} />}
@@ -235,7 +253,7 @@ function Review({ list, decisions, rates, onJump, onBack, onClose, onSave }) {
         <ActorPicker actor={actor} onChange={setActorState} />
       </div>
 
-      <div className="mt-5 flex items-center gap-2">
+      <div className="sticky bottom-0 z-10 -mx-5 mt-auto flex items-center gap-2 border-t border-border bg-surface px-5 pt-3" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
         <button type="button" onClick={onBack} disabled={pending} className={GHOST}>
           Back
         </button>
@@ -249,7 +267,7 @@ function Review({ list, decisions, rates, onJump, onBack, onClose, onSave }) {
 
 function Done({ count, synced, onSnapshot, onClose }) {
   return (
-    <div className="text-center">
+    <div className="flex flex-1 flex-col text-center">
       <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary/15 text-primary">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <path d="m5 12.5 4.5 4.5L19 7.5" />
@@ -261,7 +279,7 @@ function Done({ count, synced, onSnapshot, onClose }) {
       <p className="font-dm-sans mt-1 text-sm text-ink-muted">
         {count} account{count === 1 ? '' : 's'} written. Save a snapshot now to record this check-in.
       </p>
-      <div className="mt-5 flex items-center gap-2">
+      <div className="mt-auto flex items-center gap-2 pb-4 pt-5">
         <button type="button" onClick={onClose} className={GHOST}>
           Not now
         </button>
@@ -275,14 +293,14 @@ function Done({ count, synced, onSnapshot, onClose }) {
 
 function ExitPrompt({ onKeepGoing, onKeep, onDiscard }) {
   return (
-    <div>
+    <div className="flex flex-1 flex-col">
       <h2 id="guided-title" className="font-syne text-lg font-extrabold tracking-tight text-ink">
         Leave this update?
       </h2>
       <p className="font-dm-sans mt-1 text-sm text-ink-muted">
         Nothing has been saved to the sheet yet. You can keep your progress and finish later, or discard it.
       </p>
-      <div className="mt-5 grid gap-2">
+      <div className="mt-auto grid gap-2 pb-4 pt-5">
         <button type="button" onClick={onKeep} className={`${PRIMARY} flex-none`}>
           Keep progress and close
         </button>

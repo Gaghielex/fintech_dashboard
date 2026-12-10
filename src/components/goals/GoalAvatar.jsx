@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { InstitutionLogo } from '../InstitutionLogo.jsx'
 import { CategoryIcon } from './CategoryIcon.jsx'
 import { isGoalCategory } from '../../utils/goalCategories.js'
 
@@ -11,8 +10,9 @@ const ACCENT_TINT = {
 }
 
 /**
- * Goal icon. Resolution order (V3): the goal's own image, then its category icon,
- * then an initials avatar. A broken image falls back to the category icon.
+ * Goal icon. Resolution order (V3): the goal's own image (cropped to fill the square, so every goal's icon is
+ * the same size), then its category icon,
+ * then an initials avatar in the goal's accent colour. A broken image falls back to the category icon.
  * @param {{
  *   name: string,
  *   iconUrl?: string | null,
@@ -26,11 +26,11 @@ export function GoalAvatar({ name, iconUrl, category, accent = 'teal', size = 32
 
   if (iconUrl && failedUrl !== iconUrl) {
     return (
-      <div className="shrink-0 overflow-hidden rounded-lg" style={{ width: size, height: size }} aria-hidden>
+      <div className="shrink-0 overflow-hidden rounded-lg bg-surface-1" style={{ width: size, height: size }} aria-hidden>
         <img
           src={iconUrl}
           alt=""
-          className="h-full w-full object-contain"
+          className="h-full w-full object-cover"
           onError={() => setFailedUrl(iconUrl)}
         />
       </div>
@@ -49,5 +49,21 @@ export function GoalAvatar({ name, iconUrl, category, accent = 'teal', size = 32
     )
   }
 
-  return <InstitutionLogo name={name} size={size} />
+  const initials =
+    String(name ?? '')
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((w) => w[0] ?? '')
+      .join('')
+      .toUpperCase() || '?'
+  return (
+    <span
+      className={`font-syne flex shrink-0 items-center justify-center rounded-lg font-bold ${ACCENT_TINT[accent] ?? ACCENT_TINT.teal}`}
+      style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }}
+      aria-hidden
+    >
+      {initials}
+    </span>
+  )
 }

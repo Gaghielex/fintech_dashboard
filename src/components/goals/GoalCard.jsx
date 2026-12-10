@@ -76,12 +76,12 @@ export function GoalCard({ goal, allocatedAud, ratesReady, dragHandle, highlight
   const showThresholdTick =
     ratesReady &&
     scheduleActive &&
-    m.thresholdPct >= 5 &&
-    m.thresholdPct <= 95
+    m.thresholdPct >= 2 &&
+    m.thresholdPct <= 98
   const wellAhead =
     ratesReady &&
     m.schedulePhase === 'active' &&
-    m.thresholdPct < 5 &&
+    m.thresholdPct < 2 &&
     m.progressPct >= 5
 
   const surplusVsTargetLabel = (() => {

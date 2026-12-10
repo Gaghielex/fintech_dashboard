@@ -1,5 +1,5 @@
 import { formatMoney } from '../../utils/formatCurrency.js'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { computeGoalsStripStatus } from '../../utils/goalProgress.js'
 import { isUpSaverSelected } from '../../utils/upSaverDefaults.js'
 
@@ -26,7 +26,7 @@ export function GoalsLiquidStrip({
   onUpSaverSelectionChange,
 }) {
   const status = computeGoalsStripStatus(goals, liquidAud)
-  const [listOpen, setListOpen] = useState(true)
+  const [listOpen, setListOpen] = useState(false)
 
   const hint = (() => {
     if (!upSaversOnly) return 'AUD liquid across all accounts'
@@ -38,80 +38,126 @@ export function GoalsLiquidStrip({
   })()
 
   return (
-    <section className="mb-6 space-y-3" aria-label="Available today for goals">
-      <div className="rounded-xl border glass-card px-4 py-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="font-dm-sans text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
-              Available today
-            </p>
-            <p className="font-dm-mono mt-1 text-2xl font-bold tabular-nums text-primary">
-              {ratesReady ? formatMoney(liquidAud, 'AUD') : '—'}
-            </p>
-            <p className="font-dm-sans mt-1 text-xs text-ink-muted">{hint}</p>
+    <section className="mb-6" aria-label="Available today for goals">
+      <div className="overflow-hidden rounded-xl border glass-card">
+        <div className="px-4 py-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="font-dm-sans text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
+                Available today
+              </p>
+              <p className="font-dm-mono mt-1 text-2xl font-bold tabular-nums text-primary">
+                {ratesReady ? formatMoney(liquidAud, 'AUD') : '—'}
+              </p>
+              <ClampedText text={hint} />
+            </div>
+            <div className="text-right">
+              <p className="font-dm-sans text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
+                Combined goals
+              </p>
+              {ratesReady && goals.length > 0 ? (
+                <StripStatusBadge tone={status.tone} label={status.headline} />
+              ) : (
+                <p className="font-dm-sans mt-1 text-xs text-ink-muted">—</p>
+              )}
+            </div>
           </div>
-          <div className="text-right">
-            <p className="font-dm-sans text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
-              Combined goals
-            </p>
-            {ratesReady && goals.length > 0 ? (
-              <StripStatusBadge tone={status.tone} label={status.headline} />
-            ) : (
-              <p className="font-dm-sans mt-1 text-xs text-ink-muted">—</p>
+        </div>
+
+        {/* Main toggle and its list live in the same card. The list is collapsed whenever the tab opens. */}
+        <div className="border-t border-border/50">
+          <div className="flex items-center gap-2 pr-4">
+            <label className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 py-3 pl-4">
+              <span className="font-dm-sans text-sm text-ink-muted">
+                Only Up savers account
+              </span>
+              <Toggle
+                checked={upSaversOnly}
+                onChange={(v) => {
+                  onUpSaversOnlyChange(v)
+                  setListOpen(v) // turning it on opens the list so the options are visible; off collapses it
+                }}
+              />
+            </label>
+            {upSaversOnly && upSaverAccounts.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setListOpen((o) => !o)}
+                aria-expanded={listOpen}
+                aria-label={listOpen ? 'Hide Up savers list' : 'Show Up savers list'}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-faint transition hover:bg-surface-1 hover:text-ink"
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden
+                  style={{ transition: 'transform 0.2s', transform: listOpen ? 'rotate(180deg)' : 'none' }}
+                >
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
             )}
           </div>
-        </div>
-      </div>
 
-      {/* Main toggle + sub-toggles in one card */}
-      <div className="overflow-hidden rounded-xl border border-border bg-surface">
-        <div className="flex items-center gap-2 pr-4">
-          <label className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 py-3 pl-4">
-            <span className="font-dm-sans text-sm text-ink-muted">
-              Only Up savers account
-            </span>
-            <Toggle checked={upSaversOnly} onChange={onUpSaversOnlyChange} />
-          </label>
-          {upSaversOnly && upSaverAccounts.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setListOpen((o) => !o)}
-              aria-expanded={listOpen}
-              aria-label={listOpen ? 'Hide Up savers list' : 'Show Up savers list'}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-faint transition hover:bg-surface-1 hover:text-ink"
-            >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden
-                style={{ transition: 'transform 0.2s', transform: listOpen ? 'rotate(180deg)' : 'none' }}
-              >
-                <path d="m6 9 6 6 6-6" />
-              </svg>
-            </button>
+          {upSaversOnly && listOpen && upSaverAccounts.length > 0 && (
+            <div className="space-y-2.5 border-t border-border/50 bg-surface-1/40 px-4 py-2.5">
+              {upSaverAccounts.map((a) => (
+                <SubToggleRow
+                  key={a.id}
+                  label={a.account_name}
+                  checked={isUpSaverSelected(upSaverSelection, a.id)}
+                  onChange={(v) => onUpSaverSelectionChange(a.id, v)}
+                />
+              ))}
+            </div>
           )}
         </div>
-
-        {upSaversOnly && listOpen && upSaverAccounts.length > 0 && (
-          <div className="border-t border-border/50 bg-surface-1/40 px-4 py-2.5 space-y-2.5">
-            {upSaverAccounts.map((a) => (
-              <SubToggleRow
-                key={a.id}
-                label={a.account_name}
-                checked={isUpSaverSelected(upSaverSelection, a.id)}
-                onChange={(v) => onUpSaverSelectionChange(a.id, v)}
-              />
-            ))}
-          </div>
-        )}
       </div>
     </section>
+  )
+}
+
+/** Two lines of text with a "See more / See less" toggle that only appears when the text is actually cut off. */
+function ClampedText({ text }) {
+  const ref = useRef(/** @type {HTMLParagraphElement | null} */ (null))
+  const [expanded, setExpanded] = useState(false)
+  const [truncatable, setTruncatable] = useState(false)
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === 'undefined') return undefined
+    // Measured while clamped; the observer fires once on attach and again whenever the width changes.
+    const measure = () => {
+      if (expanded) return
+      setTruncatable(el.scrollHeight > el.clientHeight + 1)
+    }
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [text, expanded])
+
+  return (
+    <div className="mt-1">
+      <p ref={ref} className={`font-dm-sans text-xs text-ink-muted ${expanded ? '' : 'line-clamp-2'}`}>
+        {text}
+      </p>
+      {truncatable || expanded ? (
+        <button
+          type="button"
+          onClick={() => setExpanded((e) => !e)}
+          aria-expanded={expanded}
+          className="font-dm-sans mt-0.5 text-[11px] font-semibold text-primary transition hover:opacity-80"
+        >
+          {expanded ? 'See less' : 'See more'}
+        </button>
+      ) : null}
+    </div>
   )
 }
 

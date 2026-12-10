@@ -28,7 +28,7 @@ function applyStoredOrder(goals, storedIds) {
   return [...ordered, ...newGoals]
 }
 
-function DraggableGoalCard({ goal, allocatedAud, ratesReady, onReorderStart, onReorderEnd }) {
+function DraggableGoalCard({ goal, allocatedAud, ratesReady, onReorderStart, onReorderEnd, flashToken = 0 }) {
   const { newRowId } = useWrite()
   const controls = useDragControls()
   const [isDragging, setIsDragging] = useState(false)
@@ -102,9 +102,9 @@ function DraggableGoalCard({ goal, allocatedAud, ratesReady, onReorderStart, onR
         userSelect: 'none',
       }}
     >
-      {drops > 0 ? (
+      {drops > 0 || flashToken > 0 ? (
         <motion.span
-          key={drops}
+          key={`${drops}-${flashToken}`}
           aria-hidden
           className="pointer-events-none absolute inset-0 z-10 rounded-xl bg-primary/10 ring-2 ring-primary"
           initial={{ opacity: 1 }}
@@ -212,8 +212,23 @@ export function GoalsTab({
     localStorage.setItem(GOAL_ORDER_KEY, JSON.stringify(ids))
   }, [])
 
+  /** Goals that moved in the last sort flash once they are in their new place. */
+  const [sortFlash, setSortFlash] = useState(/** @type {Record<string, number>} */ ({}))
+
   const handleSort = useCallback(
-    (mode) => handleReorder(sortGoals(orderedGoals, mode)),
+    (mode) => {
+      const next = sortGoals(orderedGoals, mode)
+      const before = new Map(orderedGoals.map((g, i) => [goalKey(g), i]))
+      setSortFlash((prev) => {
+        const out = { ...prev }
+        next.forEach((g, i) => {
+          const k = goalKey(g)
+          if (before.get(k) !== i) out[k] = (out[k] ?? 0) + 1
+        })
+        return out
+      })
+      handleReorder(next)
+    },
     [orderedGoals, handleReorder],
   )
 
@@ -287,6 +302,7 @@ export function GoalsTab({
                 ratesReady={ratesReady}
                 onReorderStart={() => setAnyReordering(true)}
                 onReorderEnd={() => setAnyReordering(false)}
+                flashToken={sortFlash[goalKey(g)] ?? 0}
               />
             ))}
             </AnimatePresence>

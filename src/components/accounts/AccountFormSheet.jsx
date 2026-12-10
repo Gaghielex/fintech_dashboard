@@ -91,7 +91,7 @@ function AccountFormBody({ accounts, account, onClose }) {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4">
+    <form onSubmit={submit} className="flex flex-1 flex-col gap-4">
       <h2 id="account-form-title" className="font-syne text-lg font-extrabold tracking-tight text-ink">
         {editing ? 'Edit account' : 'New account'}
       </h2>
@@ -235,7 +235,7 @@ function AccountFormBody({ accounts, account, onClose }) {
         <Field label="Maturity date (optional)">
           <input
             type="date"
-            className={inputClass}
+            className={`${inputClass} min-w-0`}
             value={form.maturityDate}
             disabled={pending}
             onChange={(e) => set({ maturityDate: e.target.value })}
@@ -299,7 +299,7 @@ function AccountFormBody({ accounts, account, onClose }) {
  */
 export function AccountFormSheet({ open, onClose, accounts, account }) {
   return (
-    <ModalSheet open={open} onClose={onClose} labelledBy="account-form-title">
+    <ModalSheet open={open} onClose={onClose} labelledBy="account-form-title" tall>
       <AccountFormBody accounts={accounts} account={account} onClose={onClose} />
     </ModalSheet>
   )
