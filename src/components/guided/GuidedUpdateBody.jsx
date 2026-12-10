@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { FormError } from '../forms/FormError.jsx'
 import { useWrite } from '../../context/useWrite.js'
 import { convertToAud } from '../../utils/currencyConvert.js'
@@ -7,8 +7,8 @@ import { daysSinceYmd, decide, round2, summarise } from '../../utils/guidedUpdat
 import { getActor } from '../../utils/sheetWrite.js'
 import { ActorPicker } from '../ActorPicker.jsx'
 import { InstitutionLogo } from '../InstitutionLogo.jsx'
-import { UpdateAllIcon } from '../icons/UpdateAllIcon.jsx'
 import { inputClass } from '../forms/FormControls.jsx'
+import { UpdateAllIcon } from '../icons/UpdateAllIcon.jsx'
 
 const TYPING_OK = /^-?[\d,]*\.?\d*$/
 const PRIMARY =
@@ -24,7 +24,7 @@ function ago(days) {
 
 function Header({ title, right }) {
   return (
-    <div className="flex items-center justify-between gap-3">
+    <div className="sticky top-0 z-10 -mx-5 flex items-center justify-between gap-3 bg-surface px-5 pb-2 pt-1">
       <h2 id="guided-title" className="font-syne flex min-w-0 items-center gap-2 whitespace-nowrap text-base font-extrabold tracking-tight text-ink">
         <UpdateAllIcon size={22} className="shrink-0 text-ink-muted" />
         {title}
@@ -50,25 +50,34 @@ function CloseX({ onClick, disabled }) {
   )
 }
 
-function Progress({ index, total }) {
-  return (
-    <div className="mt-3" aria-label={`Account ${index + 1} of ${total}`}>
-      <div className="h-1.5 overflow-hidden rounded-full bg-surface-1">
-        <div
-          className="h-full rounded-full bg-primary transition-[width] duration-300"
-          style={{ width: `${(index / total) * 100}%` }}
-        />
-      </div>
-    </div>
-  )
-}
+const initialText = (account, decision) =>
+  decision && decision.kind !== 'skip' ? String(decision.balance) : String(round2(account.balance))
 
-/** One account: prefilled balance, confirm / update / skip. */
+const keepFocus = (e) => e.preventDefault() // tapping a button must not blur the input, or the keyboard closes
+
+/**
+ * One account: prefilled balance, confirm / update / skip. The buttons sit directly under the balance field rather
+ * than at the bottom of the sheet, so they stay at the same height whether or not the keyboard is open. The input
+ * stays mounted from one account to the next and is refocused, so the keyboard stays open through the whole flow.
+ */
 function AccountStep({ account, decision, index, total, rates, ratesReady, onDecide, onBack, onClose, reviewing }) {
   const currency = String(account.currency || 'AUD').toUpperCase()
-  const [text, setText] = useState(() =>
-    decision && decision.kind !== 'skip' ? String(decision.balance) : String(round2(account.balance)),
-  )
+  const inputRef = useRef(/** @type {HTMLInputElement | null} */ (null))
+  const [text, setText] = useState(() => initialText(account, decision))
+  const [seenId, setSeenId] = useState(account.id)
+  if (seenId !== account.id) {
+    // A different account: start from its recorded (or earlier entered) balance.
+    setSeenId(account.id)
+    setText(initialText(account, decision))
+  }
+
+  useEffect(() => {
+    const el = inputRef.current
+    if (!el) return
+    el.focus({ preventScroll: true })
+    el.select()
+  }, [account.id])
+
   const next = decide(account, text)
   const unchanged = next?.kind === 'confirm'
   const days = daysSinceYmd(account.last_updated)
@@ -84,48 +93,64 @@ function AccountStep({ account, decision, index, total, rates, ratesReady, onDec
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-1 flex-col">
-      <Header
-        title="Update balances"
-        right={<CloseX onClick={onClose} />}
-      />
-      <div className="mt-1 flex items-center justify-between">
-        <p className="font-dm-mono text-xs tabular-nums text-ink-muted">
-          {index + 1} of {total}
-        </p>
-        {reviewing ? <p className="font-dm-sans text-xs text-primary">Editing from review</p> : null}
-      </div>
-      <Progress index={index} total={total} />
+    <form onSubmit={submit}>
+      <Header title="Update balances" right={<CloseX onClick={onClose} />} />
 
-      <div className="mt-5 flex items-center gap-3">
-        <InstitutionLogo name={account.bank || account.account_name} iconUrl={account.icon_url} size={44} />
-        <div className="min-w-0">
-          <p className="font-syne truncate text-base font-bold text-ink">{account.account_name}</p>
-          <p className="font-dm-sans truncate text-xs text-ink-muted">
-            {[account.bank, account.country].filter(Boolean).join(' · ')}
+      <div className="mt-3 flex items-center gap-3">
+        <div
+          className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-1"
+          role="progressbar"
+          aria-label="Progress"
+          aria-valuemin={1}
+          aria-valuemax={total}
+          aria-valuenow={index + 1}
+        >
+          <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${((index + 1) / total) * 100}%` }} />
+        </div>
+        <p className="font-dm-mono text-xs tabular-nums text-ink-muted">
+          {index + 1}/{total}
+        </p>
+      </div>
+      {reviewing ? <p className="font-dm-sans mt-1.5 text-xs text-primary">Editing from review</p> : null}
+
+      {/* One card: which account, what is on record, and how fresh it is. */}
+      <div className="mt-4 divide-y divide-border/40 rounded-xl border border-border/60 bg-canvas/50">
+        <div className="flex items-center gap-3 px-4 py-3">
+          <InstitutionLogo name={account.bank || account.account_name} iconUrl={account.icon_url} size={40} />
+          <div className="min-w-0">
+            <p className="font-syne truncate text-base font-bold text-ink">{account.account_name}</p>
+            <p className="font-dm-sans truncate text-xs text-ink-muted">
+              {[account.bank, account.country].filter(Boolean).join(' · ')}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-3 px-4 py-2.5">
+          <p className="font-dm-sans text-xs text-ink-muted">Recorded</p>
+          <p className="font-dm-mono text-sm tabular-nums text-ink">
+            {formatMoney(account.balance, currency)}
+            <span className={`font-dm-sans ml-2 text-xs ${days === null || days > 14 ? 'text-warning' : 'text-ink-faint'}`}>
+              {ago(days)}
+            </span>
           </p>
         </div>
       </div>
 
-      <dl className="mt-4 divide-y divide-border/40 rounded-xl border border-border/60 bg-canvas/50">
-        <div className="flex items-center justify-between gap-3 px-4 py-2.5">
-          <dt className="font-dm-sans text-xs text-ink-muted">Recorded balance</dt>
-          <dd className="font-dm-mono text-sm tabular-nums text-ink">{formatMoney(account.balance, currency)}</dd>
-        </div>
-        <div className="flex items-center justify-between gap-3 px-4 py-2.5">
-          <dt className="font-dm-sans text-xs text-ink-muted">Last updated</dt>
-          <dd className={`font-dm-sans text-sm ${days === null || days > 14 ? 'text-warning' : 'text-ink'}`}>{ago(days)}</dd>
-        </div>
-      </dl>
-
       <label className="mt-4 block">
-        <span className="font-dm-sans text-xs font-medium text-ink-muted">Balance now ({currency})</span>
+        <span className="flex items-baseline justify-between gap-3">
+          <span id="guided-title-balance" className="font-dm-sans text-xs font-medium text-ink-muted">
+            Balance now ({currency})
+          </span>
+          {aud !== null ? <span className="font-dm-sans text-[11px] text-ink-faint">≈ {formatMoney(aud, 'AUD')}</span> : null}
+        </span>
         <div className="relative mt-1">
           <input
-            className={`${inputClass} font-dm-mono tabular-nums ${changePct !== null ? 'pr-28' : ''}`}
+            ref={inputRef}
+            className={`${inputClass} font-dm-mono text-xl tabular-nums ${changePct !== null ? 'pr-28' : ''}`}
             value={text}
             inputMode="decimal"
+            enterKeyHint="next"
             autoComplete="off"
+            autoFocus
             onFocus={(e) => e.target.select()}
             onChange={(e) => {
               if (TYPING_OK.test(e.target.value)) setText(e.target.value)
@@ -144,21 +169,23 @@ function AccountStep({ account, decision, index, total, rates, ratesReady, onDec
             </span>
           ) : null}
         </div>
-        {aud !== null ? (
-          <span className="font-dm-sans mt-1 block text-[11px] text-ink-faint">About {formatMoney(aud, 'AUD')}</span>
-        ) : null}
       </label>
 
-      <div className="sticky bottom-0 z-10 -mx-5 mt-auto flex items-center gap-2 border-t border-border bg-surface px-5 pt-3" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+      <div className="mt-4 flex items-center gap-2">
         {index > 0 || reviewing ? (
-          <button type="button" onClick={onBack} className={GHOST}>
+          <button type="button" onClick={onBack} onMouseDown={keepFocus} className={GHOST}>
             Back
           </button>
         ) : null}
-        <button type="button" onClick={() => onDecide({ kind: 'skip', balance: round2(account.balance) })} className={GHOST}>
+        <button
+          type="button"
+          onClick={() => onDecide({ kind: 'skip', balance: round2(account.balance) })}
+          onMouseDown={keepFocus}
+          className={GHOST}
+        >
           Skip
         </button>
-        <button type="submit" disabled={!next} className={PRIMARY}>
+        <button type="submit" onMouseDown={keepFocus} disabled={!next} className={PRIMARY}>
           {unchanged ? 'Still correct' : next ? 'Save new balance' : 'Enter a number'}
         </button>
       </div>

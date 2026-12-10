@@ -58,7 +58,7 @@ function useBodyScrollLock() {
   }, [])
 }
 
-function Sheet({ onClose, labelledBy, tall, children }) {
+function Sheet({ onClose, labelledBy, tall, top, children }) {
   const { pending } = useWrite()
   const vp = useVisibleViewport()
   useBodyScrollLock()
@@ -72,14 +72,18 @@ function Sheet({ onClose, labelledBy, tall, children }) {
   }, [onClose, pending])
 
   // A tall sheet fills the visible screen (above the keyboard when it is open); a regular one only grows to fit.
-  const panelStyle = tall
-    ? { height: Math.min(vp.height - 12, 820) }
-    : { maxHeight: Math.min(vp.height - 16, vp.height * 0.92) }
+  // `top` is a compact card anchored to the top of the screen: it keeps its place when the keyboard opens, so
+  // controls inside it never jump. Both variants stay clear of the status bar / notch.
+  const panelStyle = top
+    ? { maxHeight: 'calc(100% - 0.75rem)' }
+    : tall
+      ? { height: Math.min(vp.height - 12, 820), maxHeight: 'calc(100% - env(safe-area-inset-top, 0px) - 8px)' }
+      : { maxHeight: Math.min(vp.height - 16, vp.height * 0.92) }
 
   return (
     <motion.div
-      className="fixed inset-x-0 z-[70] flex items-end justify-center sm:items-center"
-      style={{ top: vp.top, height: vp.height }}
+      className={`fixed inset-x-0 z-[70] flex justify-center ${top ? 'items-start px-3' : 'items-end sm:items-center'}`}
+      style={{ top: vp.top, height: vp.height, paddingTop: top ? 'max(0.75rem, env(safe-area-inset-top))' : undefined }}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
@@ -94,11 +98,13 @@ function Sheet({ onClose, labelledBy, tall, children }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy}
-        className="relative flex w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-white/10 bg-surface shadow-2xl sm:rounded-3xl"
+        className={`relative flex w-full max-w-md flex-col overflow-hidden border border-white/10 bg-surface shadow-2xl ${
+          top ? 'rounded-3xl' : 'rounded-t-3xl sm:rounded-3xl'
+        }`}
         style={panelStyle}
-        initial={{ y: 48, opacity: 0 }}
+        initial={{ y: top ? -24 : 48, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        exit={{ y: 32, opacity: 0 }}
+        exit={{ y: top ? -16 : 32, opacity: 0 }}
         transition={SPRING.soft}
       >
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain px-5 pt-5">
@@ -119,13 +125,14 @@ function Sheet({ onClose, labelledBy, tall, children }) {
  * Bottom sheet on mobile, centred card on wider screens. Rendered in a portal so ancestor
  * transforms can't trap its fixed positioning. Children mount only while open, so their
  * state resets on every open. It follows the visible viewport, so the on-screen keyboard never
- * covers it, and it locks the page behind it. `tall` makes it fill the visible screen.
- * @param {{ open: boolean, onClose: () => void, labelledBy: string, tall?: boolean, children: import('react').ReactNode }} props
+ * covers it, and it locks the page behind it. `tall` makes it fill the visible screen; `top` (unused for now) is a
+ * compact card pinned to the top of the screen.
+ * @param {{ open: boolean, onClose: () => void, labelledBy: string, tall?: boolean, top?: boolean, children: import('react').ReactNode }} props
  */
-export function ModalSheet({ open, onClose, labelledBy, tall = false, children }) {
+export function ModalSheet({ open, onClose, labelledBy, tall = false, top = false, children }) {
   return createPortal(
     <AnimatePresence>
-      {open ? <Sheet key="sheet" onClose={onClose} labelledBy={labelledBy} tall={tall}>{children}</Sheet> : null}
+      {open ? <Sheet key="sheet" onClose={onClose} labelledBy={labelledBy} tall={tall} top={top}>{children}</Sheet> : null}
     </AnimatePresence>,
     document.body,
   )

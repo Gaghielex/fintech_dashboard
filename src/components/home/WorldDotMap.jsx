@@ -39,7 +39,8 @@ function useDotLayers() {
 }
 
 /**
- * Minimalist dot-matrix world map with an AUD label over Australia, Japan and Ecuador (V3 HE-01).
+ * Minimalist dot-matrix world map: Australia, Japan and Ecuador are highlighted, each with a flag and AUD
+ * label beside it (V3 HE-01).
  * The land is a static asset (src/data/worldDots.json, built from Natural Earth by
  * scripts/generate-world-dots.mjs), so no map library ships in the app.
  * @param {{
@@ -106,12 +107,6 @@ export function WorldDotMap({ geography, ratesReady, onNavigate }) {
             className="absolute"
             style={{ left: `${(pin.col / dots.cols) * 100}%`, top: `${(pin.row / dots.rows) * 100}%` }}
           >
-            <span aria-hidden className="absolute -left-1 -top-1 block h-2 w-2 rounded-full" style={{ background: c.color }} />
-            <span
-              aria-hidden
-              className="map-pin-pulse absolute -left-1 -top-1 block h-2 w-2 rounded-full"
-              style={{ background: c.color }}
-            />
             <motion.button
               type="button"
               onClick={() => onNavigate(/** @type {'AU' | 'JP' | 'EC'} */ (c.code))}

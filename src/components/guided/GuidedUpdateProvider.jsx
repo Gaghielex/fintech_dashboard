@@ -133,7 +133,6 @@ export function GuidedUpdateProvider({ accounts, settings, latestRates, netWorth
   } else if (current) {
     body = (
       <AccountStep
-        key={current.id}
         account={current}
         decision={draft.decisions[current.id]}
         index={draft.index}

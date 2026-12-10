@@ -20,6 +20,7 @@ import { InstitutionLogo } from '../InstitutionLogo.jsx'
 import { ModalSheet } from '../ModalSheet.jsx'
 import { Chips, Field, FormFooter, Group, inputClass } from '../forms/FormControls.jsx'
 import { Select } from '../forms/Select.jsx'
+import { DatePicker } from '../forms/DatePicker.jsx'
 
 const NEW_BANK = '__new__'
 const TYPING_OK = /^-?\d*\.?\d*$/
@@ -233,12 +234,12 @@ function AccountFormBody({ accounts, account, onClose }) {
 
       {form.type === 'term_deposit' && (
         <Field label="Maturity date (optional)">
-          <input
-            type="date"
-            className={`${inputClass} min-w-0`}
+          <DatePicker
             value={form.maturityDate}
             disabled={pending}
-            onChange={(e) => set({ maturityDate: e.target.value })}
+            clearable
+            placeholder="Choose a date"
+            onChange={(v) => set({ maturityDate: v })}
           />
         </Field>
       )}

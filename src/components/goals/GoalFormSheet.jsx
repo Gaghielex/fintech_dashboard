@@ -6,6 +6,8 @@ import { GOAL_CATEGORIES } from '../../utils/goalCategories.js'
 import { buildGoalChanges, buildGoalPayload, goalToForm, todayYmd } from '../../utils/formPayloads.js'
 import { ActorPicker } from '../ActorPicker.jsx'
 import { ModalSheet } from '../ModalSheet.jsx'
+import { DatePicker } from '../forms/DatePicker.jsx'
+import { nextDay } from '../../utils/dateYmd.js'
 import { Chips, Field, FormFooter, Group, inputClass } from '../forms/FormControls.jsx'
 import { CategoryIcon } from './CategoryIcon.jsx'
 import { GoalAvatar } from './GoalAvatar.jsx'
@@ -123,10 +125,10 @@ function GoalFormBody({ goal, onClose }) {
 
       <div className="grid grid-cols-1 gap-4">
         <Field label="Start date">
-          <input type="date" className={`${inputClass} min-w-0`} value={form.start} disabled={pending} onChange={(e) => set({ start: e.target.value })} />
+          <DatePicker value={form.start} disabled={pending} onChange={(v) => set({ start: v })} />
         </Field>
         <Field label="Due date">
-          <input type="date" className={`${inputClass} min-w-0`} value={form.due} disabled={pending} onChange={(e) => set({ due: e.target.value })} />
+          <DatePicker value={form.due} min={nextDay(form.start)} disabled={pending} placeholder="Choose a due date" onChange={(v) => set({ due: v })} />
         </Field>
       </div>
 
