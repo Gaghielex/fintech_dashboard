@@ -164,7 +164,7 @@ export function GuidedUpdateProvider({ accounts, settings, latestRates, netWorth
   return (
     <GuidedUpdateContext.Provider value={value}>
       {children}
-      <ModalSheet open={open} onClose={requestClose} labelledBy="guided-title" tall>
+      <ModalSheet open={open} onClose={requestClose} labelledBy="guided-title" tall overlayKeyboard>
         {body}
       </ModalSheet>
       <SnapshotDialog

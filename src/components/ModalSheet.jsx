@@ -4,15 +4,19 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useWrite } from '../context/useWrite.js'
 import { SPRING } from '../utils/motion.js'
 
-/** Visible area of the screen (shrinks when the on-screen keyboard is open). */
-function useVisibleViewport() {
+/**
+ * The area a sheet is laid out in. When `followKeyboard` is true it is the visible area, which shrinks while the
+ * on-screen keyboard is open (so the sheet sits above it). When false it is the full screen and ignores the keyboard,
+ * so the keyboard slides over the sheet and nothing in it moves.
+ */
+function useSheetViewport(followKeyboard) {
   const read = () => {
     const vv = window.visualViewport
-    return vv ? { height: vv.height, top: vv.offsetTop } : { height: window.innerHeight, top: 0 }
+    return followKeyboard && vv ? { height: vv.height, top: vv.offsetTop } : { height: window.innerHeight, top: 0 }
   }
   const [vp, setVp] = useState(read)
   useEffect(() => {
-    const vv = window.visualViewport
+    const vv = followKeyboard ? window.visualViewport : null
     const update = () => setVp(read())
     vv?.addEventListener('resize', update)
     vv?.addEventListener('scroll', update)
@@ -22,7 +26,8 @@ function useVisibleViewport() {
       vv?.removeEventListener('scroll', update)
       window.removeEventListener('resize', update)
     }
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read is recreated each render but only depends on followKeyboard
+  }, [followKeyboard])
   return vp
 }
 
@@ -58,9 +63,9 @@ function useBodyScrollLock() {
   }, [])
 }
 
-function Sheet({ onClose, labelledBy, tall, top, children }) {
+function Sheet({ onClose, labelledBy, tall, top, overlayKeyboard, children }) {
   const { pending } = useWrite()
-  const vp = useVisibleViewport()
+  const vp = useSheetViewport(!overlayKeyboard)
   useBodyScrollLock()
 
   useEffect(() => {
@@ -127,12 +132,13 @@ function Sheet({ onClose, labelledBy, tall, top, children }) {
  * state resets on every open. It follows the visible viewport, so the on-screen keyboard never
  * covers it, and it locks the page behind it. `tall` makes it fill the visible screen; `top` (unused for now) is a
  * compact card pinned to the top of the screen.
- * @param {{ open: boolean, onClose: () => void, labelledBy: string, tall?: boolean, top?: boolean, children: import('react').ReactNode }} props
+ * With `overlayKeyboard` the sheet keeps its full size and the keyboard simply covers its lower part.
+ * @param {{ open: boolean, onClose: () => void, labelledBy: string, tall?: boolean, top?: boolean, overlayKeyboard?: boolean, children: import('react').ReactNode }} props
  */
-export function ModalSheet({ open, onClose, labelledBy, tall = false, top = false, children }) {
+export function ModalSheet({ open, onClose, labelledBy, tall = false, top = false, overlayKeyboard = false, children }) {
   return createPortal(
     <AnimatePresence>
-      {open ? <Sheet key="sheet" onClose={onClose} labelledBy={labelledBy} tall={tall} top={top}>{children}</Sheet> : null}
+      {open ? <Sheet key="sheet" onClose={onClose} labelledBy={labelledBy} tall={tall} top={top} overlayKeyboard={overlayKeyboard}>{children}</Sheet> : null}
     </AnimatePresence>,
     document.body,
   )
